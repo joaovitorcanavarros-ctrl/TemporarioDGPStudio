@@ -297,12 +297,12 @@ void main() {
 `;
 
 // Packed colours for u_colors[8] (first 4 used):
-// Azul escuro (#0A132B), Azul safira escuro (#163270), Roxo profundo (#4F2A8C), Lilás luminoso (#9E7CF0)
+// Azul meia-noite (#050916), Azul escuro (#0B1A3D), Roxo escuro (#2B1652), Lilás contido (#563F8F)
 const U_COLORS = new Float32Array([
-  0.039, 0.075, 0.169,
-  0.086, 0.196, 0.439,
-  0.310, 0.165, 0.549,
-  0.620, 0.486, 0.941,
+  0.020, 0.035, 0.086,
+  0.043, 0.102, 0.239,
+  0.169, 0.086, 0.322,
+  0.337, 0.247, 0.561,
   0.0, 0.0, 0.0,
   0.0, 0.0, 0.0,
   0.0, 0.0, 0.0,
@@ -451,8 +451,8 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
       // Upload static uniforms once (sem rotação de matiz para verde e sem distorção de cursor)
       if (locColors) gl.uniform3fv(locColors, U_COLORS);
       if (locShape) gl.uniform4f(locShape, 1.26, 0.35, 0.28, 0.0);
-      if (locSurface) gl.uniform4f(locSurface, 1.82, 1.08, 0.0, 0.96);
-      if (locFinish) gl.uniform4f(locFinish, 0.0, 0.48, 0.005, 0.038);
+      if (locSurface) gl.uniform4f(locSurface, 1.82, 1.06, -0.035, 0.94);
+      if (locFinish) gl.uniform4f(locFinish, 0.0, 0.58, 0.005, 0.034);
       if (locTransform) gl.uniform4f(locTransform, 1265.0, 0.0, 0.18, 1.0);
       if (locSpace) gl.uniform4f(locSpace, -0.11, 0.16, 0.0, 0.0);
       if (locCursor) gl.uniform4f(locCursor, 0.0, 0.0, 0.0, 0.0);
