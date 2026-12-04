@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, NavLink, Navigate, Outlet, useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "motion/react";
 import { Calendar, ClipboardList, LayoutGrid, LogOut, Menu, UserPlus, Users } from "lucide-react";
 
 import GlassySidebar from "@/components/GlassySidebar";
 import RealtimeMilitarPopup, { type RealtimeMilitarPopupItem } from "@/components/RealtimeMilitarPopup";
+import { useSystemEntry } from "@/components/SystemEntrySplash";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Toaster } from "@/components/ui/sonner";
@@ -29,6 +31,8 @@ export default function AppShell() {
   const meta = useMeta();
   const cat = useCatalogos();
   const nav = useNavigate();
+  const reduceMotion = useReducedMotion();
+  const { phase: entryPhase } = useSystemEntry();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [realtimePopups, setRealtimePopups] = useState<RealtimeMilitarPopupItem[]>([]);
@@ -72,7 +76,7 @@ export default function AppShell() {
 
   if (me.isLoading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#03060C]">
+      <div className="flex min-h-screen items-center justify-center bg-transparent">
         <div className="flex flex-col items-center gap-3">
           <img src="/cbmmt-logo.png" alt="CBMMT" className="size-12 animate-pulse drop-shadow-[0_4px_10px_rgba(220,38,38,0.35)]" />
           <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Carregando sistema...</p>
@@ -100,13 +104,7 @@ export default function AppShell() {
 
   return (
     <FiltersProvider>
-      <div className="relative min-h-screen overflow-x-clip bg-[#03060C]">
-        {/* Profundidade atmosférica sóbria sob os painéis translúcidos */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_62%_46%_at_16%_8%,rgba(37,99,235,0.06),transparent_68%),radial-gradient(ellipse_55%_44%_at_88%_14%,rgba(14,165,233,0.035),transparent_64%),radial-gradient(ellipse_52%_44%_at_80%_90%,rgba(185,28,28,0.04),transparent_66%)]"
-        />
-
+      <div className="relative min-h-screen overflow-x-clip bg-transparent">
         {/* Barra Lateral Flutuante Glassmorphism (Glassy SideBar V5) */}
         <GlassySidebar
           isExpanded={!collapsed}
@@ -142,8 +140,19 @@ export default function AppShell() {
             collapsed ? "lg:pl-[104px]" : "lg:pl-[312px]"
           )}
         >
-          <header className="sticky top-0 z-20 mx-auto max-w-[1800px] bg-gradient-to-b from-[#03060C] via-[#03060C]/88 to-transparent px-3 pt-2 pb-1 sm:px-6 sm:pt-3 lg:px-6">
-            <div
+          <header className="sticky top-0 z-20 mx-auto max-w-[1800px] px-3 pt-2 pb-1 sm:px-6 sm:pt-3 lg:px-6">
+            <motion.div
+              initial={false}
+              animate={
+                !reduceMotion && entryPhase === "centered"
+                  ? { opacity: 0, y: -12 }
+                  : { opacity: 1, y: 0 }
+              }
+              transition={
+                reduceMotion
+                  ? { duration: 0 }
+                  : { duration: 0.72, delay: entryPhase === "docking" ? 0.12 : 0, ease: [0.22, 1, 0.36, 1] }
+              }
               style={{
                 background:
                   "linear-gradient(180deg, rgba(16, 26, 46, 0.68) 0%, rgba(9, 15, 28, 0.78) 100%)",
@@ -234,7 +243,7 @@ export default function AppShell() {
               >
                 <LogOut className="size-4" />
               </Button>
-            </div>
+            </motion.div>
           </header>
           <main className="mx-auto max-w-[1800px] px-3 py-4 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-5 lg:px-6 lg:pb-6">
             <Outlet context={{ nav }} />

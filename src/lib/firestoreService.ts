@@ -32,6 +32,7 @@ import type {
   HistoricoAlteracao,
   HistoricoSituacao,
   ImportAnalise,
+  ImportLinha,
   ImportResultado,
   ImportValidacao,
   ImportValidarIn,
@@ -3417,111 +3418,410 @@ export async function handleBackendRequest<T>(method: string, path: string, body
     return { ok: true, ids } as T;
   }
 
-  // 7. IMPORTAÇÃO
-  if (pathname === "/importacao/analisar" && method === "POST") {
-    requireEditor();
-    const content = typeof body?.content === "string" ? body.content : "";
-    const lines = content.split(/\r?\n/).filter((l: string) => l.trim().length > 0);
-    const delim = content.includes(";") ? ";" : ",";
-    const headerRow = lines[0]
-      ? lines[0].split(delim).map((c: string) => c.replace(/^["']|["']$/g, "").trim())
-      : [];
+  // 7. IMPORTAÇÃO CSV
+  const CAMPOS_IMPORTACAO = [
+    { key: "matricula", label: "Matrícula / Vínculo", obrigatorio: true },
+    { key: "nome_completo", label: "Nome completo", obrigatorio: true },
+    { key: "cargo", label: "Cargo / Função", obrigatorio: true },
+    { key: "lotacao", label: "Lotação / UBM", obrigatorio: true },
+    { key: "edital", label: "Edital / Processo seletivo", obrigatorio: true },
+    { key: "data_inclusao", label: "Data de inclusão", obrigatorio: true },
+    { key: "data_vencimento_contrato", label: "Data final vínculo / Vencimento", obrigatorio: true },
+    { key: "doe_incorporacao", label: "DOE - Incorporação", obrigatorio: false },
+    { key: "observacoes", label: "Observação", obrigatorio: false },
+    { key: "sub_judice", label: "Sub judice", obrigatorio: false },
+    { key: "status", label: "Situação (Ativo / Desligado)", obrigatorio: false },
+  ];
 
-    const camposDef = [
-      { key: "matricula", label: "Matrícula / Vínculo", obrigatorio: true },
-      { key: "nome_completo", label: "Nome completo", obrigatorio: true },
-      { key: "cargo", label: "Cargo / Função", obrigatorio: true },
-      { key: "lotacao", label: "Lotação / UBM", obrigatorio: true },
-      { key: "edital", label: "Edital / Processo seletivo", obrigatorio: true },
-      { key: "data_inclusao", label: "Data de inclusão", obrigatorio: true },
-      { key: "data_vencimento_contrato", label: "Data final / Vencimento", obrigatorio: true },
-      { key: "observacoes", label: "Observações", obrigatorio: false },
-      { key: "doe_incorporacao", label: "DOE - Incorporação", obrigatorio: false },
-      { key: "status", label: "Situação", obrigatorio: false },
-    ];
+  const cleanCsvHeaderLabel = (val: string): string =>
+    val.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
 
+  const cleanCsvCell = (val: string): string =>
+    val.replace(/\r?\n/g, " ").replace(/\s+/g, " ").trim();
+
+  const cleanOptionalCsvVal = (val: string | undefined, maxLen = 500): string | null => {
+    const t = sanitizeText(cleanCsvCell(val || ""), maxLen);
+    if (!t || /^[-–—]+$/.test(t) || t.toUpperCase() === "N/A" || t.toUpperCase() === "NAO INFORMADO") {
+      return null;
+    }
+    return t;
+  };
+
+  const parseCsvRowsWithDelim = (rawContent: string, delim: string): string[][] => {
+    const text = rawContent.replace(/^\uFEFF/, "");
+    const rows: string[][] = [];
+    let currentRow: string[] = [];
+    let currentField = "";
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            currentField += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          currentField += ch;
+        }
+      } else {
+        if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === delim) {
+          currentRow.push(currentField);
+          currentField = "";
+        } else if (ch === "\r" || ch === "\n") {
+          if (ch === "\r" && text[i + 1] === "\n") i++;
+          currentRow.push(currentField);
+          rows.push(currentRow);
+          currentRow = [];
+          currentField = "";
+        } else {
+          currentField += ch;
+        }
+      }
+    }
+    if (currentField.length > 0 || currentRow.length > 0) {
+      currentRow.push(currentField);
+      rows.push(currentRow);
+    }
+    return rows;
+  };
+
+  const detectCsvDelimiter = (rawContent: string): string => {
+    const sampleText = rawContent.replace(/^\uFEFF/, "").slice(0, 24000);
+    const candidates = [";", ",", "\t"];
+    let bestDelim = ",";
+    let bestScore = -1;
+
+    for (const d of candidates) {
+      const parsed = parseCsvRowsWithDelim(sampleText, d)
+        .filter((r) => r.some((cell) => cell.trim().length > 0))
+        .slice(0, 25);
+      if (parsed.length === 0) continue;
+
+      const widths = parsed.map((r) => r.length).filter((w) => w > 1);
+      if (widths.length === 0) continue;
+
+      const freq = new Map<number, number>();
+      for (const w of widths) freq.set(w, (freq.get(w) || 0) + 1);
+      let topWidth = 0;
+      let topCount = 0;
+      for (const [w, c] of freq.entries()) {
+        if (c > topCount || (c === topCount && w > topWidth)) {
+          topWidth = w;
+          topCount = c;
+        }
+      }
+      const score = topCount * 10 + Math.min(topWidth, 30);
+      if (score > bestScore) {
+        bestScore = score;
+        bestDelim = d;
+      }
+    }
+    return bestDelim;
+  };
+
+  const matchHeaderFieldKey = (headerCell: string): string | null => {
+    const k = normKey(cleanCsvHeaderLabel(headerCell));
+    if (!k) return null;
+    if ((k.includes("VINCULO") || k.includes("MATRICULA")) && !k.includes("DATA") && !k.includes("FINAL") && !k.includes("VENCIMENTO")) {
+      return "matricula";
+    }
+    if (k === "NOME" || k.includes("NOME COMPLETO") || k.startsWith("NOME ")) {
+      return "nome_completo";
+    }
+    if (k.includes("CARGO") || k.includes("FUNCAO")) {
+      return "cargo";
+    }
+    if (k.includes("LOTACAO") || k.includes("UBM") || k.includes("UNIDADE")) {
+      return "lotacao";
+    }
+    if (k.includes("PROCESSO") || k.includes("EDITAL") || k.includes("SELETIVO")) {
+      return "edital";
+    }
+    if (k.includes("INCLUSAO")) {
+      return "data_inclusao";
+    }
+    if (k.includes("FINAL") || k.includes("VENCIMENTO") || k.includes("TERMINO")) {
+      return "data_vencimento_contrato";
+    }
+    if (k.includes("DOE") || k.includes("INCORPORACAO")) {
+      return "doe_incorporacao";
+    }
+    if (k.includes("OBS")) {
+      return "observacoes";
+    }
+    if (k.includes("JUDICE") || k.includes("JUDICIAL")) {
+      return "sub_judice";
+    }
+    if (k.includes("STATUS") || k.includes("SITUACAO")) {
+      return "status";
+    }
+    return null;
+  };
+
+  const detectCsvHeaderRowIndex = (rows: string[][]): number | null => {
+    const limit = Math.min(rows.length, 30);
+    let bestIdx: number | null = null;
+    let bestScore = 0;
+
+    for (let i = 0; i < limit; i++) {
+      const row = rows[i];
+      const nonEmpty = row.map(cleanCsvHeaderLabel).filter(Boolean);
+      if (nonEmpty.length < 2) continue;
+
+      const matchedKeys = new Set<string>();
+      let extraHeaderSignals = 0;
+      for (const cell of row) {
+        const key = matchHeaderFieldKey(cell);
+        if (key) matchedKeys.add(key);
+        const nk = normKey(cleanCsvHeaderLabel(cell));
+        if (nk === "NO ORD" || nk === "N ORD" || nk.includes("TEMPO SERVICO")) {
+          extraHeaderSignals += 1;
+        }
+      }
+      const score = matchedKeys.size * 3 + extraHeaderSignals;
+      if (matchedKeys.size >= 2 && score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  };
+
+  const buildAutoMapping = (headerRow: string[]): Record<string, number | null> => {
     const mapping: Record<string, number | null> = {};
-    for (const c of camposDef) {
-      const idx = headerRow.findIndex((h: string) => {
-        const k = normKey(h);
-        if (c.key === "matricula") return k.includes("VINCULO") || k.includes("MATRICULA");
-        if (c.key === "nome_completo") return k.includes("NOME");
-        if (c.key === "cargo") return k.includes("CARGO") || k.includes("FUNCAO");
-        if (c.key === "lotacao") return k.includes("LOTACAO") || k.includes("UBM");
-        if (c.key === "edital") return k.includes("EDITAL") || k.includes("PROCESSO");
-        if (c.key === "data_inclusao") return k.includes("INCLUSAO");
-        if (c.key === "data_vencimento_contrato") return k.includes("FINAL") || k.includes("VENCIMENTO");
-        if (c.key === "observacoes") return k.includes("OBS");
-        if (c.key === "doe_incorporacao") return k.includes("DOE");
-        if (c.key === "status") return k.includes("STATUS") || k.includes("SITUACAO");
-        return false;
-      });
+    for (const c of CAMPOS_IMPORTACAO) {
+      const idx = headerRow.findIndex((h) => matchHeaderFieldKey(h) === c.key);
       mapping[c.key] = idx >= 0 ? idx : null;
     }
+    return mapping;
+  };
 
-    const amostra = lines
-      .slice(0, 5)
-      .map((l: string) => l.split(delim).map((c: string) => c.replace(/^["']|["']$/g, "").trim()));
-    const analise: ImportAnalise = {
-      delimitador: delim,
-      linha_cabecalho: 1,
-      cabecalho: headerRow,
-      mapeamento: mapping,
-      amostra,
-      total_linhas: lines.length,
-      campos: camposDef,
-    };
-    return analise as T;
-  }
+  const inferCategoriaByCargoNome = (nomeCargo: string): string => {
+    const k = normKey(nomeCargo);
+    if (k.includes("AUXILIAR")) return "AUXILIAR";
+    if (k.includes("CONDUTOR")) return "CONDUTOR";
+    if (k.includes("MEDICO")) return "MEDICO";
+    if (k.includes("ENFERMEIR") && !k.includes("TEC")) return "ENFERMEIRO";
+    if (k.includes("PRIMEIRA CLASSE") || k.includes("1A CLASSE") || k.includes("1 CLASSE")) return "ENFERMEIRO";
+    if (k.includes("TEC") || k.includes("SEGUNDA CLASSE") || k.includes("2A CLASSE") || k.includes("2 CLASSE")) return "TEC_ENFERMAGEM";
+    return "OUTROS";
+  };
 
-  if (pathname === "/importacao/validar" && method === "POST") {
-    requireEditor();
-    const b = body as ImportValidarIn;
+  const parseSubJudiceCsv = (raw: string | undefined): boolean | null => {
+    const k = normKey(raw);
+    if (!k) return null;
+    if (["SIM", "S", "TRUE", "1", "X", "SUB JUDICE", "JUDICIAL"].includes(k)) return true;
+    if (["NAO", "N", "FALSE", "0"].includes(k)) return false;
+    return null;
+  };
+
+  const parseStatusCsv = (raw: string | undefined): "ATIVO" | "DESLIGADO" | null => {
+    const k = normKey(raw);
+    if (!k) return null;
+    if (k.includes("DESLIG") || k.includes("DISTRAT") || k.includes("INATIV") || k.includes("ENCERR")) return "DESLIGADO";
+    if (k.includes("ATIV")) return "ATIVO";
+    return null;
+  };
+
+  const runCsvValidation = (b: ImportValidarIn): {
+    validacao: ImportValidacao;
+    parsedLinhas: Array<{
+      linha: number;
+      matricula: string;
+      matNorm: string;
+      nome_completo: string;
+      cargoNome: string;
+      lotacaoNome: string;
+      editalNome: string;
+      dataInclusaoIso: string;
+      dataVencimentoIso: string;
+      doeIncorporacao: string | null;
+      observacoes: string | null;
+      subJudice: boolean | null;
+      status: "ATIVO" | "DESLIGADO" | null;
+      acao: "INSERIR" | "ATUALIZAR" | "IGNORAR" | "REJEITAR";
+      existingDoc?: CloudCacheState["militares"][number];
+    }>;
+  } => {
     const content = typeof b.content === "string" ? b.content : "";
-    const lines = content.split(/\r?\n/).filter((l: string) => l.trim().length > 0);
-    const delim = content.includes(";") ? ";" : ",";
-    const headerIdx = (b.linha_cabecalho || 1) - 1;
+    const delim = detectCsvDelimiter(content);
+    const allRows = parseCsvRowsWithDelim(content, delim);
+    const headerIdx = Math.max(0, (Number(b.linha_cabecalho) || 1) - 1);
+    const mapeamento = b.mapeamento || {};
 
-    const dataLines = lines.slice(headerIdx + 1);
     const existingMap = new Map(state.militares.map((m) => [normMatricula(m.matricula), m]));
+    const cargoByNorm = new Map(state.cargos.map((c) => [normKey(c.nome), c]));
+    const lotByNorm = new Map(state.lotacoes.map((l) => [normKey(l.nome), l]));
+    const edByNorm = new Map(state.editais.map((e) => [normKey(e.nome), e]));
 
-    const importLinhas: any[] = [];
-    const novosCargos: string[] = [];
-    const novasLotacoes: string[] = [];
-    const novosEditais: string[] = [];
+    const seenNewCargos = new Map<string, string>();
+    const seenNewLotacoes = new Map<string, string>();
+    const seenNewEditais = new Map<string, string>();
+    const seenFileMats = new Set<string>();
 
-    dataLines.forEach((line: string, i: number) => {
-      const parts = line.split(delim).map((c: string) => sanitizeText(c.replace(/^["']|["']$/g, ""), 500));
+    const importLinhas: ImportLinha[] = [];
+    const parsedLinhas: Array<{
+      linha: number;
+      matricula: string;
+      matNorm: string;
+      nome_completo: string;
+      cargoNome: string;
+      lotacaoNome: string;
+      editalNome: string;
+      dataInclusaoIso: string;
+      dataVencimentoIso: string;
+      doeIncorporacao: string | null;
+      observacoes: string | null;
+      subJudice: boolean | null;
+      status: "ATIVO" | "DESLIGADO" | null;
+      acao: "INSERIR" | "ATUALIZAR" | "IGNORAR" | "REJEITAR";
+      existingDoc?: CloudCacheState["militares"][number];
+    }> = [];
+
+    const isMapped = (key: string) => mapeamento[key] !== null && mapeamento[key] !== undefined;
+
+    for (let rowIdx = headerIdx + 1; rowIdx < allRows.length; rowIdx++) {
+      const rawRow = allRows[rowIdx];
+      if (!rawRow || !rawRow.some((cell) => cleanCsvCell(cell).length > 0)) continue;
+
       const rec: Record<string, string> = {};
-      for (const [k, idx] of Object.entries(b.mapeamento)) {
-        if (idx !== null && idx !== undefined && parts[idx] !== undefined) {
-          rec[k] = parts[idx];
+      for (const c of CAMPOS_IMPORTACAO) {
+        const colIdx = mapeamento[c.key];
+        if (colIdx !== null && colIdx !== undefined && rawRow[colIdx] !== undefined) {
+          rec[c.key] = sanitizeText(cleanCsvCell(rawRow[colIdx]), 500);
         } else {
-          rec[k] = "";
+          rec[c.key] = "";
         }
       }
 
-      const mat = normMatricula(rec.matricula);
-      const nome = rec.nome_completo || "";
-      if (!mat && !nome) return;
+      const rawMat = sanitizeText(rec.matricula, 40);
+      const matNorm = normMatricula(rawMat);
+      const nome = sanitizeText(rec.nome_completo, 200).toUpperCase();
+      if (!matNorm && !nome) continue;
+
+      const cargoNome = sanitizeText(rec.cargo, 180);
+      const lotacaoNome = sanitizeText(rec.lotacao, 180);
+      const editalNome = sanitizeText(rec.edital, 200);
+      const dataIncIso = normalizeDateIso(rec.data_inclusao);
+      const dataVencIso = normalizeDateIso(rec.data_vencimento_contrato);
+      const doeVal = cleanOptionalCsvVal(rec.doe_incorporacao, 240);
+      const obsVal = cleanOptionalCsvVal(rec.observacoes, 2000);
+      const subJudiceVal = parseSubJudiceCsv(rec.sub_judice);
+      const statusVal = parseStatusCsv(rec.status);
 
       const erros: string[] = [];
       const avisos: string[] = [];
-      const diferencas: any[] = [];
+      const diferencas: Array<{ campo: string; atual: string | null; novo: string | null }> = [];
 
-      if (!mat) erros.push("Matrícula não informada");
-      if (!nome) erros.push("Nome não informado");
+      if (!matNorm) erros.push("Matrícula / Vínculo não informada");
+      if (!nome) erros.push("Nome completo não informado");
+
+      if (matNorm && seenFileMats.has(matNorm)) {
+        erros.push("Matrícula duplicada dentro do mesmo arquivo CSV");
+      }
+
+      const existing = matNorm ? existingMap.get(matNorm) : undefined;
+
+      if (!existing) {
+        if (isMapped("cargo") && !cargoNome) erros.push("Cargo não informado");
+        if (!isMapped("cargo") && !cargoNome) avisos.push("Cargo não mapeado — será usado o cargo padrão");
+        if (isMapped("lotacao") && !lotacaoNome) erros.push("Lotação / UBM não informada");
+        if (!isMapped("lotacao") && !lotacaoNome) avisos.push("Lotação não mapeada — será usada a lotação padrão");
+        if (isMapped("edital") && !editalNome) erros.push("Edital / Processo seletivo não informado");
+        if (!isMapped("edital") && !editalNome) avisos.push("Edital não mapeado — será usado o edital padrão");
+
+        if (isMapped("data_inclusao")) {
+          if (!dataIncIso || !/^\d{4}-\d{2}-\d{2}$/.test(dataIncIso)) {
+            erros.push(`Data de inclusão inválida (${rec.data_inclusao || "vazia"})`);
+          }
+        } else {
+          avisos.push("Data de inclusão não mapeada — será usada a data de hoje");
+        }
+        if (isMapped("data_vencimento_contrato")) {
+          if (!dataVencIso || !/^\d{4}-\d{2}-\d{2}$/.test(dataVencIso)) {
+            erros.push(`Data final / vencimento inválida (${rec.data_vencimento_contrato || "vazia"})`);
+          }
+        } else {
+          avisos.push("Data final não mapeada — será usada a data de hoje");
+        }
+      } else {
+        if (isMapped("data_inclusao") && rec.data_inclusao && (!dataIncIso || !/^\d{4}-\d{2}-\d{2}$/.test(dataIncIso))) {
+          erros.push(`Data de inclusão inválida (${rec.data_inclusao})`);
+        }
+        if (isMapped("data_vencimento_contrato") && rec.data_vencimento_contrato && (!dataVencIso || !/^\d{4}-\d{2}-\d{2}$/.test(dataVencIso))) {
+          erros.push(`Data final / vencimento inválida (${rec.data_vencimento_contrato})`);
+        }
+      }
+
+      if (cargoNome && !cargoByNorm.has(normKey(cargoNome))) {
+        seenNewCargos.set(normKey(cargoNome), cargoNome);
+      }
+      if (lotacaoNome && !lotByNorm.has(normKey(lotacaoNome))) {
+        seenNewLotacoes.set(normKey(lotacaoNome), lotacaoNome);
+      }
+      if (editalNome && !edByNorm.has(normKey(editalNome))) {
+        seenNewEditais.set(normKey(editalNome), editalNome);
+      }
 
       let acao: "INSERIR" | "ATUALIZAR" | "IGNORAR" | "REJEITAR" = "INSERIR";
       if (erros.length > 0) {
         acao = "REJEITAR";
-      } else if (existingMap.has(mat)) {
-        acao = "IGNORAR";
+      } else if (existing) {
+        if (isMapped("nome_completo") && nome && normKey(existing.nome_completo) !== normKey(nome)) {
+          diferencas.push({ campo: "Nome", atual: existing.nome_completo, novo: nome });
+        }
+        if (isMapped("cargo") && cargoNome) {
+          const curCargo = state.cargos.find((c) => c.id === existing.cargo_id)?.nome || "";
+          if (normKey(curCargo) !== normKey(cargoNome)) {
+            diferencas.push({ campo: "Cargo", atual: curCargo || null, novo: cargoNome });
+          }
+        }
+        if (isMapped("lotacao") && lotacaoNome) {
+          const curLot = state.lotacoes.find((l) => l.id === existing.lotacao_id)?.nome || "";
+          if (normKey(curLot) !== normKey(lotacaoNome)) {
+            diferencas.push({ campo: "Lotação", atual: curLot || null, novo: lotacaoNome });
+          }
+        }
+        if (isMapped("edital") && editalNome) {
+          const curEd = state.editais.find((e) => e.id === existing.edital_id)?.nome || "";
+          if (normKey(curEd) !== normKey(editalNome)) {
+            diferencas.push({ campo: "Edital", atual: curEd || null, novo: editalNome });
+          }
+        }
+        if (isMapped("data_inclusao") && dataIncIso && existing.data_inclusao !== dataIncIso) {
+          diferencas.push({ campo: "Data de inclusão", atual: existing.data_inclusao || null, novo: dataIncIso });
+        }
+        if (isMapped("data_vencimento_contrato") && dataVencIso && existing.data_vencimento_contrato !== dataVencIso) {
+          diferencas.push({ campo: "Data final vínculo", atual: existing.data_vencimento_contrato || null, novo: dataVencIso });
+        }
+        if (isMapped("doe_incorporacao") && (existing.doe_incorporacao || null) !== doeVal) {
+          diferencas.push({ campo: "DOE - Incorporação", atual: existing.doe_incorporacao || null, novo: doeVal });
+        }
+        if (isMapped("observacoes") && (existing.observacoes || null) !== obsVal) {
+          diferencas.push({ campo: "Observação", atual: existing.observacoes || null, novo: obsVal });
+        }
+        if (isMapped("sub_judice") && subJudiceVal !== null && Boolean(existing.sub_judice) !== subJudiceVal) {
+          diferencas.push({ campo: "Sub judice", atual: existing.sub_judice ? "Sim" : "Não", novo: subJudiceVal ? "Sim" : "Não" });
+        }
+        if (isMapped("status") && statusVal && existing.status !== statusVal) {
+          diferencas.push({ campo: "Situação", atual: existing.status, novo: statusVal });
+        }
+
+        acao = diferencas.length > 0 ? "ATUALIZAR" : "IGNORAR";
       }
 
+      if (matNorm) seenFileMats.add(matNorm);
+
+      const linhaNum = rowIdx + 1;
       importLinhas.push({
-        linha: i + headerIdx + 2,
-        matricula: mat,
+        linha: linhaNum,
+        matricula: rawMat || matNorm,
         nome_completo: nome,
         acao,
         erros,
@@ -3529,7 +3829,25 @@ export async function handleBackendRequest<T>(method: string, path: string, body
         diferencas,
         dados: rec,
       });
-    });
+
+      parsedLinhas.push({
+        linha: linhaNum,
+        matricula: rawMat || matNorm,
+        matNorm,
+        nome_completo: nome,
+        cargoNome,
+        lotacaoNome,
+        editalNome,
+        dataInclusaoIso: dataIncIso,
+        dataVencimentoIso: dataVencIso,
+        doeIncorporacao: doeVal,
+        observacoes: obsVal,
+        subJudice: subJudiceVal,
+        status: statusVal,
+        acao,
+        existingDoc: existing,
+      });
+    }
 
     const resumo = {
       inserir: importLinhas.filter((l) => l.acao === "INSERIR").length,
@@ -3538,98 +3856,249 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       rejeitar: importLinhas.filter((l) => l.acao === "REJEITAR").length,
     };
 
-    const validacao: ImportValidacao = {
-      linhas: importLinhas,
-      resumo,
-      novos_cargos: novosCargos,
-      novas_lotacoes: novasLotacoes,
-      novos_editais: novosEditais,
+    return {
+      validacao: {
+        linhas: importLinhas,
+        resumo,
+        novos_cargos: Array.from(seenNewCargos.values()),
+        novas_lotacoes: Array.from(seenNewLotacoes.values()),
+        novos_editais: Array.from(seenNewEditais.values()),
+      },
+      parsedLinhas,
     };
+  };
+
+  if (pathname === "/importacao/analisar" && method === "POST") {
+    requireEditor();
+    const content = typeof body?.content === "string" ? body.content : "";
+    const delim = detectCsvDelimiter(content);
+    const allRows = parseCsvRowsWithDelim(content, delim);
+
+    const requestedHeaderRow =
+      typeof body?.linha_cabecalho === "number" && body.linha_cabecalho >= 1
+        ? Math.min(allRows.length, Math.floor(body.linha_cabecalho))
+        : null;
+
+    const detectedIdx = requestedHeaderRow !== null ? requestedHeaderRow - 1 : detectCsvHeaderRowIndex(allRows);
+    const effectiveIdx = detectedIdx !== null ? detectedIdx : 0;
+
+    const rawHeader = allRows[effectiveIdx] ?? [];
+    const headerRow = rawHeader.map(cleanCsvHeaderLabel);
+    const mapping = buildAutoMapping(headerRow);
+
+    const dataRowsAfterHeader = allRows
+      .slice(effectiveIdx + 1)
+      .filter((r) => r.some((cell) => cleanCsvCell(cell).length > 0));
+
+    const amostra = dataRowsAfterHeader
+      .slice(0, 10)
+      .map((r) => r.map(cleanCsvCell));
+
+    const analise: ImportAnalise = {
+      delimitador: delim,
+      linha_cabecalho: detectedIdx !== null ? detectedIdx + 1 : null,
+      cabecalho: headerRow,
+      mapeamento: mapping,
+      amostra,
+      total_linhas: dataRowsAfterHeader.length,
+      campos: CAMPOS_IMPORTACAO,
+    };
+    return analise as T;
+  }
+
+  if (pathname === "/importacao/validar" && method === "POST") {
+    requireEditor();
+    const b = body as ImportValidarIn;
+    const { validacao } = runCsvValidation(b);
     return validacao as T;
   }
 
   if ((pathname === "/importacao/aplicar" || pathname === "/importacao/confirmar") && method === "POST") {
     const user = requireEditor();
-    const validacao = body?.validacao as ImportValidacao | undefined;
+    const b = body as ImportValidarIn & { validacao?: ImportValidacao };
+    const { validacao, parsedLinhas } = runCsvValidation(b);
+    const aprovarSet = new Set((b.aprovar_atualizacoes || []).map((m) => normMatricula(m)));
+    const mapeamento = b.mapeamento || {};
+    const isMapped = (key: string) => mapeamento[key] !== null && mapeamento[key] !== undefined;
+
+    const dirtyCatalogKeys = new Set<"cargos" | "lotacoes" | "editais">();
+
+    const ensureCargo = (nome: string): CloudCacheState["cargos"][number] => {
+      const clean = sanitizeText(nome, 180);
+      if (clean) {
+        const nk = normKey(clean);
+        const found = state.cargos.find((c) => normKey(c.nome) === nk);
+        if (found) return found;
+        const created = {
+          id: `crg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          nome: clean,
+          categoria: inferCategoriaByCargoNome(clean),
+          ativo: true,
+        };
+        state.cargos.push(created);
+        dirtyCatalogKeys.add("cargos");
+        return created;
+      }
+      return state.cargos[0] ?? { id: "crg_1", nome: "SD BM AUXILIAR", categoria: "AUXILIAR", ativo: true };
+    };
+
+    const ensureLotacao = (nome: string): CloudCacheState["lotacoes"][number] => {
+      const clean = sanitizeText(nome, 180);
+      if (clean) {
+        const nk = normKey(clean);
+        const found = state.lotacoes.find((l) => normKey(l.nome) === nk);
+        if (found) return found;
+        const created = {
+          id: `lot_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          nome: clean,
+          tipo: "UBM",
+          comando_regional_id: inferComandoRegionalIdByLotacaoNome(clean),
+          ativo: true,
+        };
+        state.lotacoes.push(created);
+        dirtyCatalogKeys.add("lotacoes");
+        return created;
+      }
+      return state.lotacoes[0] ?? { id: "lot_1", nome: "UBM", tipo: "UBM", comando_regional_id: null, ativo: true };
+    };
+
+    const ensureEdital = (nome: string): CloudCacheState["editais"][number] => {
+      const clean = sanitizeText(nome, 200);
+      if (clean) {
+        const nk = normKey(clean);
+        const found = state.editais.find((e) => normKey(e.nome) === nk);
+        if (found) return found;
+        const yearMatch = clean.match(/\b(20\d{2})\b/);
+        const created = {
+          id: `ed_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          nome: clean,
+          ano: yearMatch ? Number(yearMatch[1]) : null,
+          descricao: null,
+          ativo: true,
+        };
+        state.editais.push(created);
+        dirtyCatalogKeys.add("editais");
+        return created;
+      }
+      return state.editais[0] ?? { id: "ed_1", nome: "EDITAL", ano: null, descricao: null, ativo: true };
+    };
+
     let inseridos = 0;
-    const novosDocs: Array<CloudCacheState["militares"][number]> = [];
+    let atualizados = 0;
+    let atualizacoesNaoAprovadas = 0;
+    const docsParaSalvar: Array<CloudCacheState["militares"][number]> = [];
+    const novosDocsParaEstado: Array<CloudCacheState["militares"][number]> = [];
     const existingMats = new Set(state.militares.map((m) => normMatricula(m.matricula)));
+    const nowIso = new Date().toISOString();
 
-    if (validacao && validacao.linhas) {
-      for (const li of validacao.linhas) {
-        if (li.acao === "INSERIR") {
-          const rec = li.dados;
-          const cleanMat = sanitizeText(rec.matricula, 40);
-          const cleanNome = sanitizeText(rec.nome_completo, 200).toUpperCase();
-          const matNorm = normMatricula(cleanMat);
-          if (!matNorm || !cleanNome || existingMats.has(matNorm)) continue;
-          existingMats.add(matNorm);
+    for (const item of parsedLinhas) {
+      if (item.acao === "INSERIR") {
+        if (!item.matNorm || !item.nome_completo || existingMats.has(item.matNorm)) continue;
+        existingMats.add(item.matNorm);
 
-          const cargo = state.cargos[0];
-          const lot = state.lotacoes[0];
-          const ed = state.editais[0];
-          const nowIso = new Date().toISOString();
-          const rand = Math.random().toString(36).slice(2, 6);
-          const newDoc = sanitizeMilitarRecord({
-            id: `mil_${Date.now()}_${inseridos}_${rand}`,
-            matricula: cleanMat,
-            nome_completo: cleanNome,
-            cargo_id: cargo ? cargo.id : "crg_1",
-            lotacao_id: lot ? lot.id : "lot_1",
-            comando_regional_id:
-              lot?.comando_regional_id ||
-              inferComandoRegionalIdByLotacaoNome(lot?.nome) ||
-              null,
-            edital_id: ed ? ed.id : "ed_1",
-            data_inclusao: sanitizeText(rec.data_inclusao, 20) || hoje,
-            data_vencimento_contrato: sanitizeText(rec.data_vencimento_contrato, 20) || hoje,
-            status: "ATIVO",
-            observacoes: sanitizeOptionalText(rec.observacoes, 2000),
-            doe_incorporacao: sanitizeOptionalText(rec.doe_incorporacao, 240),
-            sub_judice: false,
-            data_desligamento: null,
-            motivo_desligamento_id: null,
-            documento_desligamento: null,
-            criado_em: nowIso,
-            atualizado_em: nowIso,
-            criado_por: user.id,
-            criado_por_nome: user.nome,
-            atualizado_por: user.id,
-            atualizado_por_nome: user.nome,
-          });
-          novosDocs.push(newDoc);
-          inseridos++;
-        }
-      }
+        const cargo = ensureCargo(item.cargoNome);
+        const lot = ensureLotacao(item.lotacaoNome);
+        const ed = ensureEdital(item.editalNome);
+        const rand = Math.random().toString(36).slice(2, 6);
 
-      if (novosDocs.length > 0) {
-        const batchRes = await salvarMilitaresEmLoteFirestore(novosDocs);
-        if (!batchRes.ok) {
-          throw { status: 500, body: { detail: "Falha ao gravar lote no Cloud Firestore." } };
-        }
-        for (const newDoc of novosDocs) {
-          state.militares.push(newDoc);
-        }
-        await logAudit({
-          entidade: "Militar",
-          entidade_id: "importacao_csv",
-          operacao: "IMPORTACAO_CSV",
-          usuario_nome: user.nome,
-          usuario_email: user.email,
-          antes: null,
-          depois: { "Militares importados": inseridos },
+        const newDoc = sanitizeMilitarRecord({
+          id: `mil_${Date.now()}_${inseridos}_${rand}`,
+          matricula: item.matricula,
+          nome_completo: item.nome_completo,
+          cargo_id: cargo.id,
+          lotacao_id: lot.id,
+          comando_regional_id: lot.comando_regional_id || inferComandoRegionalIdByLotacaoNome(lot.nome) || null,
+          edital_id: ed.id,
+          data_inclusao: item.dataInclusaoIso || hoje,
+          data_vencimento_contrato: item.dataVencimentoIso || hoje,
+          status: item.status || "ATIVO",
+          observacoes: item.observacoes,
+          doe_incorporacao: item.doeIncorporacao,
+          sub_judice: item.subJudice ?? false,
+          data_desligamento: null,
+          motivo_desligamento_id: null,
+          documento_desligamento: null,
+          criado_em: nowIso,
+          atualizado_em: nowIso,
+          criado_por: user.id,
+          criado_por_nome: user.nome,
+          atualizado_por: user.id,
+          atualizado_por_nome: user.nome,
         });
-        rebuildSituacoesFromMilitares();
-        invalidateMilitarQueries();
+
+        docsParaSalvar.push(newDoc);
+        novosDocsParaEstado.push(newDoc);
+        inseridos++;
+      } else if (item.acao === "ATUALIZAR" && item.existingDoc) {
+        if (!aprovarSet.has(item.matNorm)) {
+          atualizacoesNaoAprovadas++;
+          continue;
+        }
+        const target = item.existingDoc;
+        const patch: Record<string, any> = { ...target };
+
+        if (isMapped("nome_completo") && item.nome_completo) patch.nome_completo = item.nome_completo;
+        if (isMapped("cargo") && item.cargoNome) patch.cargo_id = ensureCargo(item.cargoNome).id;
+        if (isMapped("lotacao") && item.lotacaoNome) {
+          const lot = ensureLotacao(item.lotacaoNome);
+          patch.lotacao_id = lot.id;
+          patch.comando_regional_id = lot.comando_regional_id || inferComandoRegionalIdByLotacaoNome(lot.nome) || null;
+        }
+        if (isMapped("edital") && item.editalNome) patch.edital_id = ensureEdital(item.editalNome).id;
+        if (isMapped("data_inclusao") && item.dataInclusaoIso) patch.data_inclusao = item.dataInclusaoIso;
+        if (isMapped("data_vencimento_contrato") && item.dataVencimentoIso) patch.data_vencimento_contrato = item.dataVencimentoIso;
+        if (isMapped("doe_incorporacao")) patch.doe_incorporacao = item.doeIncorporacao;
+        if (isMapped("observacoes")) patch.observacoes = item.observacoes;
+        if (isMapped("sub_judice") && item.subJudice !== null) patch.sub_judice = item.subJudice;
+        if (isMapped("status") && item.status) patch.status = item.status;
+
+        patch.atualizado_em = nowIso;
+        patch.atualizado_por = user.id;
+        patch.atualizado_por_nome = user.nome;
+
+        const updatedDoc = sanitizeMilitarRecord(patch);
+        const idx = state.militares.findIndex((m) => m.id === target.id);
+        if (idx >= 0) state.militares[idx] = updatedDoc;
+        docsParaSalvar.push(updatedDoc);
+        atualizados++;
       }
+    }
+
+    if (dirtyCatalogKeys.size > 0) {
+      await persistDadosCorporacaoExplicitly(Array.from(dirtyCatalogKeys));
+    }
+
+    if (docsParaSalvar.length > 0) {
+      const batchRes = await salvarMilitaresEmLoteFirestore(docsParaSalvar);
+      if (!batchRes.ok) {
+        throw { status: 500, body: { detail: "Falha ao gravar lote no Cloud Firestore." } };
+      }
+      for (const newDoc of novosDocsParaEstado) {
+        state.militares.push(newDoc);
+      }
+      await logAudit({
+        entidade: "Militar",
+        entidade_id: "importacao_csv",
+        operacao: "IMPORTACAO_CSV",
+        usuario_nome: user.nome,
+        usuario_email: user.email,
+        antes: null,
+        depois: {
+          Arquivo: b.filename || "arquivo.csv",
+          "Militares inseridos": inseridos,
+          "Militares atualizados": atualizados,
+        },
+      });
+      rebuildSituacoesFromMilitares();
+      invalidateMilitarQueries();
     }
 
     const resultado: ImportResultado = {
       inseridos,
-      atualizados: 0,
-      ignorados: 0,
-      rejeitados: 0,
-      atualizacoes_nao_aprovadas: 0,
+      atualizados,
+      ignorados: validacao.resumo.ignorar,
+      rejeitados: validacao.resumo.rejeitar,
+      atualizacoes_nao_aprovadas: atualizacoesNaoAprovadas,
     };
     return resultado as T;
   }

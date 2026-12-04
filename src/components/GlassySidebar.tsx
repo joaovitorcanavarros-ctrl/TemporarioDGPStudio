@@ -89,10 +89,9 @@ export default function GlassySidebar({
 
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
-  const [activeNavId, setActiveNavId] = useState<string | null>(null);
   const [toggleHover, setToggleHover] = useState(false);
 
-  const { isBrandLogoHidden } = useSystemEntry();
+  const { isBrandLogoHidden, phase: entryPhase } = useSystemEntry();
   const location = useLocation();
 
   const handleToggle = () => {
@@ -156,44 +155,6 @@ export default function GlassySidebar({
 
   const isQuadroActive = location.pathname.startsWith("/quadro/");
 
-  const visibleNavSequence: { id: string; brand: string }[] = [
-    ...mainItems.map((i) => ({ id: i.id, brand: i.brand ?? NEUTRAL_SPOTLIGHT_BRAND })),
-    ...workspaceTopItems.map((i) => ({ id: i.id, brand: i.brand ?? NEUTRAL_SPOTLIGHT_BRAND })),
-    { id: "__projects_tree__", brand: NEUTRAL_SPOTLIGHT_BRAND },
-    ...(isExpanded && projectsOpen
-      ? categorias.map((c) => ({
-          id: `quadro-${c.codigo}`,
-          brand: NEUTRAL_SPOTLIGHT_BRAND,
-        }))
-      : []),
-    ...workspaceBottomItems.map((i) => ({ id: i.id, brand: i.brand ?? NEUTRAL_SPOTLIGHT_BRAND })),
-  ];
-
-  const activeNavIndex = activeNavId
-    ? visibleNavSequence.findIndex((entry) => entry.id === activeNavId)
-    : -1;
-  const activeNavBrand = activeNavIndex >= 0 ? visibleNavSequence[activeNavIndex].brand : "transparent";
-
-  const getSpotlightProps = (id: string, ownBrand: string = NEUTRAL_SPOTLIGHT_BRAND) => {
-    const idx = visibleNavSequence.findIndex((entry) => entry.id === id);
-    const isSelf = idx >= 0 && idx === activeNavIndex;
-    const adjacentSide =
-      activeNavIndex < 0 || idx < 0 || Math.abs(idx - activeNavIndex) !== 1
-        ? undefined
-        : idx < activeNavIndex
-          ? "bottom"
-          : "top";
-
-    return {
-      "data-self-active": isSelf ? "true" : undefined,
-      "data-adjacent-side": adjacentSide,
-      style: {
-        "--nav-brand": ownBrand,
-        "--adjacent-brand": adjacentSide ? activeNavBrand : "transparent",
-      } as CSSProperties,
-    };
-  };
-
   const displayName = user?.nome || "Usuário CBMMT";
   const displayEmail = user?.email || "";
   const initials = displayName
@@ -203,59 +164,50 @@ export default function GlassySidebar({
     .map((p) => p[0]?.toUpperCase())
     .join("");
 
-  // Vidro fosco vívido e translúcido com destaque especular superior sobre o fundo escuro
+  // Vidro fosco translúcido (glassmorphism) deixando transparecer suavemente o fundo animado
   const glassStyle: CSSProperties = {
     background:
-      "linear-gradient(180deg, rgba(16, 26, 46, 0.70) 0%, rgba(8, 14, 26, 0.80) 100%)",
-    border: "1px solid rgba(255, 255, 255, 0.10)",
+      "linear-gradient(165deg, rgba(22, 30, 56, 0.30) 0%, rgba(12, 18, 38, 0.38) 54%, rgba(20, 15, 44, 0.32) 100%)",
+    border: "1px solid rgba(255, 255, 255, 0.14)",
     boxShadow:
-      "0 26px 56px -16px rgba(0, 0, 0, 0.92), inset 0 1px 0 0 rgba(255, 255, 255, 0.12)",
+      "0 24px 60px -18px rgba(2, 6, 20, 0.62), inset 0 1px 0 0 rgba(255, 255, 255, 0.20), inset 0 -1px 0 0 rgba(255, 255, 255, 0.05)",
+    backdropFilter: "blur(26px) saturate(165%)",
+    WebkitBackdropFilter: "blur(26px) saturate(165%)",
   };
+
+  const navBrandStyle = { "--nav-brand": "#E2E8F0" } as CSSProperties;
 
   const renderMenuLink = (item: MenuItem) => {
     const Icon = item.icon;
     const isHovered = hoveredItem === item.id;
-    const spotlightProps = getSpotlightProps(item.id, item.brand ?? NEUTRAL_SPOTLIGHT_BRAND);
 
     return (
       <div
         key={item.id}
         className="relative flex justify-center"
-        onMouseEnter={() => {
-          setHoveredItem(item.id);
-          setActiveNavId(item.id);
-        }}
-        onMouseLeave={() => {
-          setHoveredItem(null);
-          setActiveNavId((curr) => (curr === item.id ? null : curr));
-        }}
+        onMouseEnter={() => setHoveredItem(item.id)}
+        onMouseLeave={() => setHoveredItem(null)}
       >
         <NavLink
           to={item.to}
           end={item.end}
           onClick={onNavigate}
-          onFocus={() => setActiveNavId(item.id)}
-          onBlur={() => setActiveNavId((curr) => (curr === item.id ? null : curr))}
           data-testid={`nav-${item.id}`}
-          {...spotlightProps}
+          style={navBrandStyle}
           className={({ isActive }) =>
             cn(
-              "nav-spotlight-item group relative flex items-center rounded-2xl transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+              "nav-spotlight-item group relative flex items-center rounded-2xl transition-colors duration-200 ease-out",
               isExpanded
                 ? "w-full gap-3 px-3.5 py-2.5"
                 : "size-11 justify-center p-0",
               isActive
-                ? "bg-blue-600/18 text-white ring-1 ring-blue-400/35 shadow-[0_8px_22px_-6px_rgba(37,99,235,0.4)]"
-                : "text-slate-400 hover:bg-white/[0.06] hover:text-slate-100"
+                ? "bg-white/[0.11] text-white ring-1 ring-inset ring-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                : "text-slate-300/85 hover:bg-white/[0.08] hover:text-white"
             )
           }
         >
           {({ isActive }) => (
             <>
-              <span className="nav-spotlight-fill-edge" aria-hidden="true" />
-              <span className="nav-spotlight-self-ring" aria-hidden="true" />
-              <span className="nav-spotlight-border-edge" aria-hidden="true" />
-
               <div className="relative z-10 flex shrink-0 items-center justify-center">
                 <div className="nav-icon-swap-slot">
                   <span className="nav-icon-swap-primary">
@@ -367,7 +319,8 @@ export default function GlassySidebar({
           ? "h-full w-full rounded-none"
           : cn(
               "fixed bottom-3 left-3 top-3 z-30 hidden lg:flex",
-              isExpanded ? "w-[288px] rounded-3xl" : "w-[76px] rounded-[38px]"
+              isExpanded ? "w-[288px] rounded-3xl" : "w-[76px] rounded-[38px]",
+              entryPhase === "centered" && "opacity-0"
             )
       )}
     >
@@ -468,7 +421,6 @@ export default function GlassySidebar({
 
       {/* 2. MENU CENTRAL (MAIN & WORKSPACE COM TREE-VIEW) */}
       <nav
-        onMouseLeave={() => setActiveNavId(null)}
         className={cn(
           "flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-2 scrollbar-none",
           isExpanded ? "px-3" : "px-0"
@@ -513,19 +465,11 @@ export default function GlassySidebar({
           <div className="space-y-1">
             <div
               className="relative flex justify-center"
-              onMouseEnter={() => {
-                setHoveredItem("__projects_tree__");
-                setActiveNavId("__projects_tree__");
-              }}
-              onMouseLeave={() => {
-                setHoveredItem(null);
-                setActiveNavId((curr) => (curr === "__projects_tree__" ? null : curr));
-              }}
+              onMouseEnter={() => setHoveredItem("__projects_tree__")}
+              onMouseLeave={() => setHoveredItem(null)}
             >
               <button
                 type="button"
-                onFocus={() => setActiveNavId("__projects_tree__")}
-                onBlur={() => setActiveNavId((curr) => (curr === "__projects_tree__" ? null : curr))}
                 onClick={() => {
                   if (!isExpanded) {
                     setInternalExpanded(true);
@@ -535,21 +479,17 @@ export default function GlassySidebar({
                     setProjectsOpen((p) => !p);
                   }
                 }}
-                {...getSpotlightProps("__projects_tree__", NEUTRAL_SPOTLIGHT_BRAND)}
+                style={navBrandStyle}
                 className={cn(
-                  "nav-spotlight-item group relative flex items-center rounded-2xl transition-all duration-300 cursor-pointer",
+                  "nav-spotlight-item group relative flex items-center rounded-2xl transition-colors duration-200 ease-out cursor-pointer",
                   isExpanded
                     ? "w-full gap-3 px-3.5 py-2.5"
                     : "size-11 justify-center p-0",
                   isQuadroActive
-                    ? "bg-blue-600/18 text-white ring-1 ring-blue-400/35"
-                    : "text-slate-400 hover:bg-white/[0.06] hover:text-slate-100"
+                    ? "bg-white/[0.11] text-white ring-1 ring-inset ring-white/[0.18] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+                    : "text-slate-300/85 hover:bg-white/[0.08] hover:text-white"
                 )}
               >
-                <span className="nav-spotlight-fill-edge" aria-hidden="true" />
-                <span className="nav-spotlight-self-ring" aria-hidden="true" />
-                <span className="nav-spotlight-border-edge" aria-hidden="true" />
-
                 <div className="nav-icon-swap-slot relative z-10">
                   <span className="nav-icon-swap-primary">
                     <FolderKanban
@@ -612,35 +552,25 @@ export default function GlassySidebar({
               <div className="relative ml-6 border-l border-white/[0.12] pl-3.5 py-1 space-y-0.5">
                 {categorias.map((cat) => {
                   const dotColor = TREE_DOT_COLORS[cat.codigo] ?? "#E2E8F0";
-                  const leafId = `quadro-${cat.codigo}`;
-                  const leafSpotlightProps = getSpotlightProps(leafId, NEUTRAL_SPOTLIGHT_BRAND);
 
                   return (
                     <NavLink
                       key={cat.codigo}
                       to={`/quadro/${cat.codigo}`}
                       onClick={onNavigate}
-                      onMouseEnter={() => setActiveNavId(leafId)}
-                      onMouseLeave={() => setActiveNavId((curr) => (curr === leafId ? null : curr))}
-                      onFocus={() => setActiveNavId(leafId)}
-                      onBlur={() => setActiveNavId((curr) => (curr === leafId ? null : curr))}
                       data-testid={`nav-quadro-${cat.codigo.toLowerCase()}`}
-                      {...leafSpotlightProps}
+                      style={navBrandStyle}
                       className={({ isActive }) =>
                         cn(
-                          "nav-spotlight-item group/leaf relative flex items-center justify-between rounded-xl px-2.5 py-1.5 font-sans text-[12.5px] transition-all duration-200",
+                          "nav-spotlight-item group/leaf relative flex items-center justify-between rounded-xl px-2.5 py-1.5 font-sans text-[12.5px] transition-colors duration-200",
                           isActive
-                            ? "bg-blue-600/18 font-semibold text-white ring-1 ring-blue-400/30 shadow-xs"
-                            : "font-normal text-slate-400 hover:bg-white/[0.06] hover:text-slate-100"
+                            ? "bg-white/[0.11] font-semibold text-white ring-1 ring-inset ring-white/[0.16]"
+                            : "font-normal text-slate-300/80 hover:bg-white/[0.08] hover:text-white"
                         )
                       }
                     >
-                      <span className="nav-spotlight-fill-edge" aria-hidden="true" />
-                      <span className="nav-spotlight-self-ring" aria-hidden="true" />
-                      <span className="nav-spotlight-border-edge" aria-hidden="true" />
-
                       {/* Conector horizontal fino ligando à linha vertical da árvore */}
-                      <span className="pointer-events-none absolute -left-3.5 top-1/2 h-px w-2.5 -translate-y-1/2 bg-white/[0.12]" />
+                      <span className="pointer-events-none absolute -left-3.5 top-1/2 h-px w-2.5 -translate-y-1/2 bg-white/[0.14]" />
                       <span className="relative z-10 truncate">{cat.nome}</span>
                       <span className="nav-icon-swap-slot relative z-10 ml-2 !h-4 !w-4">
                         <span className="nav-icon-swap-primary">
@@ -677,7 +607,7 @@ export default function GlassySidebar({
         >
           <div
             className={cn(
-              "flex items-center rounded-2xl border border-white/[0.09] bg-[#060C18]/65 transition-all duration-300",
+              "flex items-center rounded-2xl border border-white/[0.12] bg-white/[0.06] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-300",
               isExpanded ? "w-full justify-between gap-2.5 p-2.5" : "size-11 justify-center p-0"
             )}
           >

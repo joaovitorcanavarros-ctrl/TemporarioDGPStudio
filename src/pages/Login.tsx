@@ -346,29 +346,20 @@ export default function Login() {
     signupChecking;
 
   return (
-    <div className="relative grid min-h-screen lg:grid-cols-[1.15fr_1fr] bg-gradient-to-br from-[#03060D] via-[#040812] to-[#0A0408] overflow-hidden">
-      {/* Global ambient radial gradients extending seamlessly across both sides */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgba(37,99,235,0.045),transparent_55%),radial-gradient(ellipse_at_bottom_right,rgba(185,28,28,0.05),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(30,58,138,0.04),transparent_55%)]" />
-
+    <div className="relative grid min-h-screen lg:grid-cols-[1.15fr_1fr] bg-transparent overflow-hidden">
       {/* 1. LADO ESQUERDO: Apresentação e Identidade Institucional com máxima fidelidade técnica */}
-      <section className="relative hidden overflow-hidden border-r border-white/[0.06] lg:flex lg:flex-col lg:justify-between p-12 xl:p-16 bg-[#03060D]">
+      <section className="relative hidden overflow-hidden border-r border-white/[0.08] lg:flex lg:flex-col lg:justify-between p-12 xl:p-16 bg-[#03060D]/42">
         {/* Background photo do bombeiro com leve desfoque e escurecimento equilibrado */}
         <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
           <img
             src="/assets/aistudio/download_7723d736.jpg"
             alt="Bombeiro Militar do CBMMT em ação operacional"
-            className="size-full scale-[1.03] object-cover object-center opacity-42 mix-blend-luminosity filter blur-[2px] contrast-115 brightness-95"
+            className="size-full scale-[1.03] object-cover object-center opacity-34 mix-blend-luminosity filter blur-[2px] contrast-115 brightness-95"
           />
-          {/* Tonalidade escura equilibrada para integrar a foto desfocada ao fundo */}
-          <div className="absolute inset-0 bg-gradient-to-br from-[#03060D]/72 via-[#040812]/58 to-[#0A0408]/62" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_85%_75%,rgba(85,14,26,0.10),transparent_65%)]" />
-          
-          {/* Transição suave para a borda direita e contraste discreto no topo/base */}
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#040812]/30 to-[#03060D]/92" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#02050B]/80 via-transparent to-[#03060D]/62" />
-
-          {/* Ponto de luz vermelho discreto no topo */}
-          <div className="absolute -top-12 right-16 size-48 rounded-full bg-red-600/5 blur-3xl" />
+          {/* Tonalidade escura equilibrada para integrar a foto desfocada ao shader animado */}
+          <div className="absolute inset-0 bg-gradient-to-br from-[#03060D]/64 via-[#040812]/44 to-[#03060D]/52" />
+          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-[#040812]/22 to-[#03060D]/62" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#02050B]/70 via-transparent to-[#03060D]/52" />
         </div>
 
         {/* Top Header: Logo CBMMT com fade-in e slide-up suave */}
@@ -469,13 +460,10 @@ export default function Login() {
         </motion.div>
       </section>
 
-      {/* 2. LADO DIREITO: Painel de Login sobre fundo escuro profundo para destacar o card vítreo */}
-      <section className="relative flex items-center justify-center p-6 sm:p-10 overflow-y-auto bg-gradient-to-br from-[#03060D] via-[#040812] to-[#0A0408]">
-        {/* Camadas de iluminação e gradientes atmosféricos sóbrios atrás do vidro */}
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_85%_75%,rgba(85,14,26,0.09),transparent_65%)]" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#02050B]/94 via-transparent to-[#03060D]/84" />
-        <div className="pointer-events-none absolute -top-12 right-20 size-56 rounded-full bg-red-600/5 blur-3xl" />
-        <div className="pointer-events-none absolute bottom-10 left-10 size-56 rounded-full bg-blue-600/5 blur-3xl" />
+      {/* 2. LADO DIREITO: Painel de Login sobre o fundo animado WebGL para destacar o card vítreo */}
+      <section className="relative flex items-center justify-center p-6 sm:p-10 overflow-y-auto bg-transparent">
+        {/* Vinheta sutil nas extremidades preservando visibilidade do shader animado */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#02050B]/35 via-transparent to-[#03060D]/25" />
 
         <AnimatePresence mode="wait">
           {pendingOtpSignup ? (

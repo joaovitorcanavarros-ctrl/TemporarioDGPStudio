@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, Download, FileUp, ListChecks, Table2, Upload } from "lucide-react";
+import { CheckCircle2, Download, FileUp, ListChecks, RotateCcw, Table2, X } from "lucide-react";
 import FieldSelect from "@/components/FieldSelect";
+import ImportUploadDropzone, { type UploadAnimPhase } from "@/components/ImportUploadDropzone";
 import { useInvalidateMilitares } from "@/components/MilitarDialogs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,6 +42,55 @@ export default function Importacao() {
   const [aprovar, setAprovar] = useState<Set<string>>(new Set());
   const [filtro, setFiltro] = useState("TODOS");
   const [res, setRes] = useState<ImportResultado | null>(null);
+  const [previewMode, setPreviewMode] = useState<"mapeadas" | "planilha">("mapeadas");
+  const [uploadPhase, setUploadPhase] = useState<UploadAnimPhase>("idle");
+  const [uploadProgress, setUploadProgress] = useState(0);
+
+  const pendingAnaliseRef = useRef<ImportAnalise | null>(null);
+  const waitingForApiRef = useRef(false);
+  const timersRef = useRef<number[]>([]);
+  const rafRef = useRef<number | null>(null);
+
+  const clearAnim = useCallback(() => {
+    for (const id of timersRef.current) window.clearTimeout(id);
+    timersRef.current = [];
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    waitingForApiRef.current = false;
+  }, []);
+
+  useEffect(() => clearAnim, [clearAnim]);
+
+  const schedule = useCallback((fn: () => void, ms: number) => {
+    const id = window.setTimeout(fn, ms);
+    timersRef.current.push(id);
+  }, []);
+
+  const finishUploadSequence = useCallback(
+    (a: ImportAnalise) => {
+      const prefersReduced =
+        typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      setUploadProgress(100);
+      setUploadPhase("complete_fill");
+      schedule(() => {
+        setUploadPhase("success");
+        schedule(() => {
+          setAnalise(a);
+          setMapping(a.mapeamento);
+          setHeaderRow(a.linha_cabecalho ? String(a.linha_cabecalho) : "");
+          setUploadPhase("idle");
+          setUploadProgress(0);
+          setStep(2);
+          if (!a.linha_cabecalho) {
+            toast.warning("Cabeçalho não identificado automaticamente. Informe a linha e mapeie as colunas.");
+          }
+        }, prefersReduced ? 220 : 820);
+      }, prefersReduced ? 160 : 460);
+    },
+    [schedule]
+  );
 
   const analisar = useMutation({
     mutationFn: (f: { name: string; content: string }) => {
@@ -48,14 +98,41 @@ export default function Importacao() {
       return apiPost<ImportAnalise>("/importacao/analisar", { content: f.content, filename: f.name });
     },
     onSuccess: (a) => {
+      pendingAnaliseRef.current = a;
+      if (waitingForApiRef.current) {
+        waitingForApiRef.current = false;
+        if (rafRef.current !== null) {
+          window.cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        finishUploadSequence(a);
+      }
+    },
+    onError: (e) => {
+      clearAnim();
+      pendingAnaliseRef.current = null;
+      setUploadPhase("idle");
+      setUploadProgress(0);
+      toast.error(errMsg(e));
+    },
+  });
+  const reanalisarCabecalho = useMutation({
+    mutationFn: (linhaCabecalho: number) => {
+      if (!canEdit) throw new Error("Seu perfil não permite importar dados.");
+      return apiPost<ImportAnalise>("/importacao/analisar", {
+        content: file?.content ?? "",
+        filename: file?.name ?? "arquivo.csv",
+        linha_cabecalho: linhaCabecalho,
+      });
+    },
+    onSuccess: (a) => {
       setAnalise(a);
       setMapping(a.mapeamento);
-      setHeaderRow(a.linha_cabecalho ? String(a.linha_cabecalho) : "");
-      setStep(2);
-      if (!a.linha_cabecalho) toast.warning("Cabeçalho não identificado automaticamente. Informe a linha e mapeie as colunas.");
+      if (a.linha_cabecalho) setHeaderRow(String(a.linha_cabecalho));
     },
     onError: (e) => toast.error(errMsg(e)),
   });
+
   const body = (): ImportValidarIn => ({
     content: file?.content ?? "", filename: file?.name ?? "arquivo.csv", linha_cabecalho: Number(headerRow) || 1,
     mapeamento: mapping, aprovar_atualizacoes: Array.from(aprovar),
@@ -77,21 +154,83 @@ export default function Importacao() {
     onError: (e) => toast.error(errMsg(e)),
   });
 
+  const startUploadAnimation = useCallback(() => {
+    const prefersReduced =
+      typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const absorbMs = prefersReduced ? 140 : 480;
+    const uploadMs = prefersReduced ? 280 : 1080;
+
+    setUploadProgress(0);
+    setUploadPhase("absorbing");
+
+    schedule(() => {
+      setUploadPhase("uploading");
+      const startedAt = performance.now();
+
+      const tick = (now: number) => {
+        const t = Math.min(1, (now - startedAt) / uploadMs);
+        const eased = 1 - Math.pow(1 - t, 2.2);
+
+        if (pendingAnaliseRef.current) {
+          const pct = eased * 100;
+          setUploadProgress(pct);
+          if (t < 1) {
+            rafRef.current = window.requestAnimationFrame(tick);
+          } else {
+            rafRef.current = null;
+            const ready = pendingAnaliseRef.current;
+            pendingAnaliseRef.current = null;
+            finishUploadSequence(ready);
+          }
+        } else {
+          const pct = Math.min(94, eased * 94);
+          setUploadProgress(pct);
+          if (t < 1) {
+            rafRef.current = window.requestAnimationFrame(tick);
+          } else {
+            rafRef.current = null;
+            waitingForApiRef.current = true;
+          }
+        }
+      };
+
+      rafRef.current = window.requestAnimationFrame(tick);
+    }, absorbMs);
+  }, [finishUploadSequence, schedule]);
+
   const onFile = (f: File | undefined) => {
-    if (!f || !canEdit) return;
+    if (!f || !canEdit || uploadPhase !== "idle") return;
     if (!f.name.toLowerCase().endsWith(".csv") && f.type && !f.type.includes("csv") && f.type !== "text/plain") {
       toast.error("Formato inválido. Selecione um arquivo CSV (.csv).");
       return;
     }
     if (f.size > 8_000_000) { toast.error("Arquivo muito grande (máx. 8 MB)"); return; }
+
+    clearAnim();
+    pendingAnaliseRef.current = null;
+    setFile({ name: f.name, content: "" });
+    startUploadAnimation();
+
     const reader = new FileReader();
-    reader.onerror = () => toast.error("Não foi possível ler o arquivo selecionado.");
+    reader.onerror = () => {
+      clearAnim();
+      setUploadPhase("idle");
+      setUploadProgress(0);
+      toast.error("Não foi possível ler o arquivo selecionado.");
+    };
     reader.onload = () => {
-      const content = String(reader.result ?? "");
+      const buf = reader.result instanceof ArrayBuffer ? new Uint8Array(reader.result) : null;
+      let content = "";
+      if (buf) {
+        const utf8Text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+        content = utf8Text.includes("\uFFFD") ? new TextDecoder("windows-1252").decode(buf) : utf8Text;
+      } else {
+        content = String(reader.result ?? "");
+      }
       setFile({ name: f.name, content });
       analisar.mutate({ name: f.name, content });
     };
-    reader.readAsText(f, "utf-8");
+    reader.readAsArrayBuffer(f);
   };
 
   const baixarRejeitados = () => {
@@ -115,7 +254,41 @@ export default function Importacao() {
     return <p className="glass-panel rounded-xl border p-8 text-slate-400" data-testid="no-permission">Seu perfil (Consulta) não permite importar dados.</p>;
 
   const cols = analise ? Math.max(analise.cabecalho.length, ...analise.amostra.map((r) => r.length)) : 0;
-  const colOpts = Array.from({ length: cols }, (_, i) => ({ value: String(i), label: `Col. ${i + 1}${analise?.cabecalho[i] ? ` — ${analise.cabecalho[i]}` : ""}` }));
+
+  const detectedColumns = Array.from({ length: cols }, (_, i) => {
+    const rawName = (analise?.cabecalho[i] ?? "").trim();
+    const sample =
+      analise?.amostra.map((r) => (r[i] ?? "").trim()).find((v) => v.length > 0) ?? "";
+    return {
+      index: i,
+      name: rawName,
+      displayName: rawName || `Coluna ${i + 1}`,
+      sample,
+      hasContent: rawName.length > 0 || sample.length > 0,
+    };
+  });
+
+  const visibleColumns = detectedColumns.filter((col) => col.hasContent);
+
+  const colOpts = visibleColumns.map((col) => ({
+    value: String(col.index),
+    label: col.name ? `${col.name} (Col. ${col.index + 1})` : `Coluna ${col.index + 1}`,
+  }));
+
+  const mappedFieldByCol = new Map<number, { key: string; label: string; obrigatorio: boolean }>();
+  if (analise) {
+    for (const c of analise.campos) {
+      const idx = mapping[c.key];
+      if (idx !== null && idx !== undefined) {
+        mappedFieldByCol.set(idx, c);
+      }
+    }
+  }
+
+  const mappedFieldsCount = analise
+    ? analise.campos.filter((c) => mapping[c.key] !== null && mapping[c.key] !== undefined).length
+    : 0;
+
   const linhas = (val?.linhas ?? []).filter((l) => filtro === "TODOS" || l.acao === filtro);
   const nAtualizar = val?.linhas.filter((l) => l.acao === "ATUALIZAR").length ?? 0;
 
@@ -138,55 +311,255 @@ export default function Importacao() {
       </ol>
 
       {step === 1 && (
-        <label className="glass-panel flex cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-white/[0.15] p-12 text-center transition-colors hover:border-blue-400/60" data-testid="import-dropzone">
-          <Upload className="size-10 text-blue-400" />
-          <p className="font-semibold text-white">{analisar.isPending ? "Analisando arquivo..." : "Clique para selecionar o arquivo CSV"}</p>
-          <p className="text-xs text-slate-400">Ex.: PLANILHA DE BM TEMPORÁRIOS — AUXILIARES.csv</p>
-          <input type="file" accept=".csv,text/csv" className="hidden" data-testid="import-file-input" onChange={(e) => onFile(e.target.files?.[0])} />
-        </label>
+        <ImportUploadDropzone
+          phase={uploadPhase}
+          progress={uploadProgress}
+          fileName={file?.name ?? null}
+          disabled={!canEdit}
+          onSelectFile={onFile}
+        />
       )}
 
       {step === 2 && analise && (
         <div className="space-y-4">
-          <section className="glass-panel rounded-xl border p-5">
-            <div className="mb-4 flex flex-wrap items-end gap-4 text-sm text-slate-300">
-              <p><span className="text-slate-500">Arquivo:</span> {file?.name}</p>
-              <p><span className="text-slate-500">Separador:</span> <span className="num">{analise.delimitador === "\t" ? "TAB" : analise.delimitador}</span></p>
-              <p><span className="text-slate-500">Linhas no arquivo:</span> <span className="num">{analise.total_linhas}</span></p>
-              <div className="flex items-center gap-2">
-                <span className="text-slate-500">Linha do cabeçalho:</span>
-                <Input className="num h-8 w-20" type="number" min={1} value={headerRow} onChange={(e) => setHeaderRow(e.target.value)} data-testid="import-header-row-input" />
+          <section className="glass-panel space-y-5 rounded-xl border p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-300">
+                <p><span className="text-slate-500">Arquivo:</span> <span className="font-medium text-white">{file?.name}</span></p>
+                <p><span className="text-slate-500">Separador:</span> <span className="num text-slate-200">{analise.delimitador === "\t" ? "TAB" : analise.delimitador}</span></p>
+                <p><span className="text-slate-500">Registros detectados:</span> <span className="num font-semibold text-white">{fmtNum(analise.total_linhas)}</span></p>
+                <div className="flex items-center gap-2">
+                  <span className="text-slate-500">Linha do cabeçalho:</span>
+                  <Input
+                    className="num h-8 w-20"
+                    type="number"
+                    min={1}
+                    value={headerRow}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setHeaderRow(next);
+                      const parsed = Number(next);
+                      if (Number.isInteger(parsed) && parsed >= 1 && file?.content) {
+                        reanalisarCabecalho.mutate(parsed);
+                      }
+                    }}
+                    data-testid="import-header-row-input"
+                  />
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setMapping(analise.mapeamento)}
+                className="h-8 border-white/[0.12] text-xs text-slate-200 hover:bg-white/[0.08]"
+              >
+                <RotateCcw className="mr-1.5 size-3.5" /> Reaplicar mapeamento automático
+              </Button>
+            </div>
+
+            {/* Colunas encontradas na planilha CSV */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Colunas detectadas na planilha ({visibleColumns.length})
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {mappedFieldsCount} de {analise.campos.length} campos do sistema mapeados · colunas não vinculadas são ignoradas
+                </p>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" data-testid="import-detected-columns">
+                {visibleColumns.map((col) => {
+                  const mapped = mappedFieldByCol.get(col.index);
+                  return (
+                    <div
+                      key={col.index}
+                      className={cn(
+                        "flex flex-col justify-between gap-1.5 rounded-lg border px-3 py-2 text-xs transition-colors",
+                        mapped
+                          ? "border-blue-500/35 bg-blue-500/[0.08]"
+                          : "border-white/[0.08] bg-[#060B15]/55"
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-white" title={col.displayName}>
+                            {col.displayName}
+                          </p>
+                          <p className="num text-[10px] text-slate-500">Coluna {col.index + 1}</p>
+                        </div>
+                        {mapped && !mapped.obrigatorio && (
+                          <button
+                            type="button"
+                            title={`Ignorar coluna ${col.displayName}`}
+                            onClick={() => setMapping({ ...mapping, [mapped.key]: null })}
+                            className="grid size-5 shrink-0 place-items-center rounded text-slate-400 transition-colors hover:bg-white/[0.10] hover:text-white cursor-pointer"
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        )}
+                      </div>
+                      {col.sample && (
+                        <p className="truncate text-[11px] text-slate-400" title={col.sample}>
+                          Ex.: <span className="text-slate-300">{col.sample}</span>
+                        </p>
+                      )}
+                      <p className={cn("truncate text-[11px] font-medium", mapped ? "text-blue-300" : "text-slate-500")}>
+                        {mapped ? `→ ${mapped.label}` : "Ignorada na importação"}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Mapeamento de colunas</h3>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {analise.campos.map((c) => (
-                <div key={c.key} className="space-y-1">
-                  <p className="text-xs text-slate-300">{c.label}{c.obrigatorio && <span className="text-red-400"> *</span>}</p>
-                  <FieldSelect testId={`map-${c.key}`} value={mapping[c.key] === null || mapping[c.key] === undefined ? "" : String(mapping[c.key])}
-                    onChange={(v) => setMapping({ ...mapping, [c.key]: v === "" ? null : Number(v) })} allLabel="— não importar —" options={colOpts} />
-                </div>
-              ))}
+
+            {/* Mapeamento por campo do sistema */}
+            <div className="space-y-2.5 border-t border-white/[0.08] pt-4">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Mapeamento para os campos do sistema (Firebase)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Escolha qual coluna da sua planilha preenche cada campo ou selecione “— não importar —” para omitir dados opcionais.
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {analise.campos.map((c) => {
+                  const selectedIdx = mapping[c.key];
+                  const selectedCol =
+                    selectedIdx !== null && selectedIdx !== undefined
+                      ? detectedColumns.find((col) => col.index === selectedIdx)
+                      : undefined;
+                  return (
+                    <div key={c.key} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-medium text-slate-200">
+                          {c.label}
+                          {c.obrigatorio && <span className="text-red-400"> *</span>}
+                        </p>
+                        {selectedCol && (
+                          <span className="num text-[10px] text-blue-300/90">Col. {selectedCol.index + 1}</span>
+                        )}
+                      </div>
+                      <FieldSelect
+                        testId={`map-${c.key}`}
+                        value={selectedIdx === null || selectedIdx === undefined ? "" : String(selectedIdx)}
+                        onChange={(v) => setMapping({ ...mapping, [c.key]: v === "" ? null : Number(v) })}
+                        allLabel="— não importar —"
+                        options={colOpts}
+                      />
+                      <p className="truncate text-[11px] text-slate-400">
+                        {selectedCol?.sample ? (
+                          <>1º registro: <span className="text-slate-300">{selectedCol.sample}</span></>
+                        ) : selectedCol ? (
+                          "1º registro vazio nesta coluna"
+                        ) : (
+                          <span className="text-slate-500">Não será importado</span>
+                        )}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </section>
+
           <section className="glass-panel overflow-x-auto rounded-xl border" data-testid="import-preview">
-            <p className="border-b border-white/[0.08] px-4 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400">Pré-visualização (primeiras linhas após o cabeçalho)</p>
-            <table className="w-full text-xs">
-              <thead><tr>{analise.campos.filter((c) => mapping[c.key] !== null && mapping[c.key] !== undefined).map((c) => <th key={c.key} className="whitespace-nowrap bg-[#060B15]/75 px-3 py-2 text-left text-slate-400">{c.label}</th>)}</tr></thead>
-              <tbody>
-                {analise.amostra.map((r, i) => (
-                  <tr key={i} className="border-t border-white/[0.06]">
-                    {analise.campos.filter((c) => mapping[c.key] !== null && mapping[c.key] !== undefined).map((c) => (
-                      <td key={c.key} className="whitespace-nowrap px-3 py-1.5 text-slate-300">{r[mapping[c.key] as number] ?? ""}</td>
-                    ))}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-2.5">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Pré-visualização ({analise.amostra.length} primeiros registros após o cabeçalho)
+              </p>
+              <Tabs value={previewMode} onValueChange={(v) => setPreviewMode(v as "mapeadas" | "planilha")}>
+                <TabsList className="h-8">
+                  <TabsTrigger value="mapeadas" className="text-xs">Colunas mapeadas</TabsTrigger>
+                  <TabsTrigger value="planilha" className="text-xs">Planilha original</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            </div>
+            {previewMode === "mapeadas" ? (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr>
+                    {analise.campos
+                      .filter((c) => mapping[c.key] !== null && mapping[c.key] !== undefined)
+                      .map((c) => {
+                        const colIdx = mapping[c.key] as number;
+                        const csvColName = analise.cabecalho[colIdx] || `Col. ${colIdx + 1}`;
+                        return (
+                          <th key={c.key} className="whitespace-nowrap bg-[#060B15]/75 px-3 py-2 text-left">
+                            <span className="block font-semibold text-slate-200">{c.label}</span>
+                            <span className="block text-[10px] font-normal text-blue-300/80">{csvColName}</span>
+                          </th>
+                        );
+                      })}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {analise.amostra.map((r, i) => (
+                    <tr key={i} className="border-t border-white/[0.06]">
+                      {analise.campos
+                        .filter((c) => mapping[c.key] !== null && mapping[c.key] !== undefined)
+                        .map((c) => (
+                          <td key={c.key} className="whitespace-nowrap px-3 py-1.5 text-slate-300">
+                            {r[mapping[c.key] as number] || "—"}
+                          </td>
+                        ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr>
+                    {visibleColumns.map((col) => {
+                      const mapped = mappedFieldByCol.get(col.index);
+                      return (
+                        <th key={col.index} className="whitespace-nowrap bg-[#060B15]/75 px-3 py-2 text-left">
+                          <span className="block font-semibold text-slate-200">{col.displayName}</span>
+                          <span className={cn("block text-[10px] font-normal", mapped ? "text-blue-300/80" : "text-slate-500")}>
+                            {mapped ? `→ ${mapped.label}` : "Ignorada"}
+                          </span>
+                        </th>
+                      );
+                    })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {analise.amostra.map((r, i) => (
+                    <tr key={i} className="border-t border-white/[0.06]">
+                      {visibleColumns.map((col) => (
+                        <td key={col.index} className="whitespace-nowrap px-3 py-1.5 text-slate-300">
+                          {r[col.index] || "—"}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </section>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setStep(1)} data-testid="import-back-1">Voltar</Button>
-            <Button className="bg-blue-600 hover:bg-blue-700" disabled={validar.isPending || !headerRow} onClick={() => validar.mutate()} data-testid="import-validate-button">
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                clearAnim();
+                setUploadPhase("idle");
+                setUploadProgress(0);
+                setStep(1);
+              }}
+              data-testid="import-back-1"
+            >
+              Voltar
+            </Button>
+            <Button
+              className="bg-blue-600 hover:bg-blue-700"
+              disabled={validar.isPending || reanalisarCabecalho.isPending || !headerRow || mappedFieldsCount === 0}
+              onClick={() => validar.mutate()}
+              data-testid="import-validate-button"
+            >
               {validar.isPending ? "Validando..." : "Validar dados"}
             </Button>
           </div>

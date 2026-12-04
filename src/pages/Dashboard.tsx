@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart,
@@ -8,6 +8,7 @@ import { Activity, Briefcase, Scale, Building2, Clock, HeartPulse, RotateCw, Shi
 import type { LucideIcon } from "lucide-react";
 import DrillSheet, { type Drill } from "@/components/DrillSheet";
 import FiltersBar from "@/components/FiltersBar";
+import { useSystemEntry } from "@/components/SystemEntrySplash";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiGet, apiPost } from "@/lib/api";
@@ -99,6 +100,8 @@ function Kpi({
   isDimmed = false,
   onHoverChange,
   className,
+  entryMode = "default",
+  entryDelayMs = 0,
 }: {
   id: string;
   label: string;
@@ -111,6 +114,8 @@ function Kpi({
   isDimmed?: boolean;
   onHoverChange?: (hovering: boolean) => void;
   className?: string;
+  entryMode?: "hidden" | "cascade" | "settled" | "default";
+  entryDelayMs?: number;
 }) {
   const palette = KPI_TONE_STYLE[tone];
 
@@ -123,16 +128,26 @@ function Kpi({
       onFocus={() => onHoverChange?.(true)}
       onBlur={() => onHoverChange?.(false)}
       data-testid={`kpi-${id}`}
-      style={{
-        background: "linear-gradient(175deg, rgba(16, 26, 46, 0.68) 0%, rgba(9, 15, 28, 0.78) 100%)",
-        borderColor: isHighlighted ? `${palette.hex}99` : "rgba(255, 255, 255, 0.10)",
-        boxShadow: isHighlighted
-          ? `0 0 0 1px ${palette.hex}44, 0 18px 38px -10px ${palette.hex}55, 0 16px 32px -12px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.16)`
-          : "inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 32px -14px rgba(0, 0, 0, 0.85)",
-      }}
+      style={
+        {
+          background: "linear-gradient(175deg, rgba(16, 26, 46, 0.68) 0%, rgba(9, 15, 28, 0.78) 100%)",
+          borderColor: isHighlighted ? `${palette.hex}99` : "rgba(255, 255, 255, 0.10)",
+          boxShadow: isHighlighted
+            ? `0 0 0 1px ${palette.hex}44, 0 18px 38px -10px ${palette.hex}55, 0 16px 32px -12px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.16)`
+            : "inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 32px -14px rgba(0, 0, 0, 0.85)",
+          "--entry-delay": `${entryDelayMs}ms`,
+        } as CSSProperties
+      }
       className={cn(
-        "group relative animate-rise overflow-hidden rounded-xl border backdrop-blur-xl backdrop-saturate-150 px-3 pb-3 pt-2.5 sm:px-4 sm:pb-4 sm:pt-3 text-left cursor-pointer focus-visible:outline-none",
+        "group relative overflow-hidden rounded-xl border backdrop-blur-xl backdrop-saturate-150 px-3 pb-3 pt-2.5 sm:px-4 sm:pb-4 sm:pt-3 text-left cursor-pointer focus-visible:outline-none",
         "transition-[transform,opacity,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
+        entryMode === "hidden"
+          ? "opacity-0"
+          : entryMode === "cascade"
+            ? "entry-cascade-item entry-shimmer-surface"
+            : entryMode === "default"
+              ? "animate-rise"
+              : "",
         isHighlighted && "-translate-y-0.5",
         isDimmed && "opacity-75",
         className
@@ -216,6 +231,8 @@ function ChartCard({
   action,
   className,
   glowRgb = "59, 130, 246",
+  entryMode = "default",
+  entryDelayMs = 0,
 }: {
   id: string;
   title: string;
@@ -224,6 +241,8 @@ function ChartCard({
   action?: ReactNode;
   className?: string;
   glowRgb?: string;
+  entryMode?: "hidden" | "cascade" | "settled" | "default";
+  entryDelayMs?: number;
 }) {
   const cardRef = useRef<HTMLElement>(null);
   const targetPos = useRef({ x: 0, y: 0 });
@@ -308,33 +327,50 @@ function ChartCard({
       onTouchStart={handleTouch}
       onTouchMove={handleTouch}
       onTouchEnd={() => setActive(false)}
-      className={cn("animate-rise relative overflow-hidden rounded-xl p-4 sm:p-5 shadow-[0_22px_48px_-18px_rgba(0,0,0,0.90)]", className)}
+      style={
+        {
+          background: "linear-gradient(175deg, rgba(16, 26, 46, 0.68) 0%, rgba(9, 15, 28, 0.78) 100%)",
+          borderColor: active ? `rgba(${glowRgb}, 0.45)` : "rgba(255, 255, 255, 0.10)",
+          boxShadow: active
+            ? `0 0 0 1px rgba(${glowRgb}, 0.22), 0 18px 38px -12px rgba(${glowRgb}, 0.30), 0 16px 32px -12px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.14)`
+            : "inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 32px -14px rgba(0, 0, 0, 0.85)",
+          "--entry-delay": `${entryDelayMs}ms`,
+        } as CSSProperties
+      }
+      className={cn(
+        "relative overflow-hidden rounded-xl border backdrop-blur-xl backdrop-saturate-150 p-4 sm:p-5",
+        "transition-[border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
+        entryMode === "hidden"
+          ? "opacity-0"
+          : entryMode === "cascade"
+            ? "entry-cascade-item entry-shimmer-surface"
+            : entryMode === "default"
+              ? "animate-rise"
+              : "",
+        className
+      )}
       data-testid={`chart-${id}`}
     >
-      {/* Borda base discreta */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-xl bg-white/[0.10]" />
-
-      {/* Brilho suave e discreto da borda seguindo o cursor */}
-      <div
+      {/* Brilho radial superior descendente discreto (mesmo acabamento vítreo dos KPIs) */}
+      <span
         aria-hidden="true"
-        className={cn("pointer-events-none absolute inset-0 rounded-xl transition-opacity duration-700", active ? "opacity-100" : "opacity-0")}
+        className={cn(
+          "pointer-events-none absolute inset-0 transition-opacity duration-500",
+          active ? "opacity-70" : "opacity-10"
+        )}
         style={{
-          background: `radial-gradient(260px circle at var(--mx, -999px) var(--my, -999px), rgba(${glowRgb}, 0.42), transparent 70%)`,
+          background: `radial-gradient(78% 64% at 50% 0%, rgba(${glowRgb}, 0.14) 0%, rgba(${glowRgb}, 0.04) 46%, transparent 100%)`,
         }}
       />
 
-      {/* Superfície vítrea translúcida do cartão + luz interna sutil */}
+      {/* Luz interna sutil seguindo o cursor */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-px overflow-hidden rounded-[11px] bg-gradient-to-b from-[#0E182B]/78 to-[#080F1D]/84 backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09)]"
-      >
-        <div
-          className={cn("absolute inset-0 transition-opacity duration-700", active ? "opacity-100" : "opacity-0")}
-          style={{
-            background: `radial-gradient(400px circle at var(--mx, -999px) var(--my, -999px), rgba(${glowRgb}, 0.06), transparent 65%)`,
-          }}
-        />
-      </div>
+        className={cn("pointer-events-none absolute inset-0 transition-opacity duration-700", active ? "opacity-100" : "opacity-0")}
+        style={{
+          background: `radial-gradient(400px circle at var(--mx, -999px) var(--my, -999px), rgba(${glowRgb}, 0.06), transparent 65%)`,
+        }}
+      />
 
       {/* Conteúdo do gráfico */}
       <div className="relative z-10 flex h-full flex-1 flex-col">
@@ -1792,6 +1828,7 @@ function EvolucaoStyledChart({
 
 export default function Dashboard() {
   const { filters } = useFilters();
+  const { phase: entryPhase } = useSystemEntry();
   const [drill, setDrill] = useState<Drill | null>(null);
   const [desligView, setDesligView] = useState("ano");
   const [evoView, setEvoView] = useState("mensal");
@@ -1839,9 +1876,30 @@ export default function Dashboard() {
 
   const visibleCats = cats.length ? cats.filter((c) => c.chave !== "OUTROS" || c.total > 0) : [];
 
+  const hasEnteredWithSplashRef = useRef(false);
+  if (entryPhase === "docking" || entryPhase === "revealing") {
+    hasEnteredWithSplashRef.current = true;
+  }
+
+  const entryMode: "hidden" | "cascade" | "settled" | "default" =
+    entryPhase === "centered"
+      ? "hidden"
+      : entryPhase === "docking" || entryPhase === "revealing"
+        ? "cascade"
+        : hasEnteredWithSplashRef.current
+          ? "settled"
+          : "default";
+
   return (
     <div className="space-y-4 sm:space-y-6">
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-3">
+      <div
+        style={{ "--entry-delay": "100ms" } as CSSProperties}
+        className={cn(
+          "flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-3",
+          entryMode === "hidden" && "opacity-0",
+          entryMode === "cascade" && "entry-cascade-item"
+        )}
+      >
         <div>
           <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-blue-400">Visão geral</p>
           <h2 className="font-heading text-xl font-extrabold text-white sm:text-2xl md:text-3xl">Painel do efetivo temporário</h2>
@@ -1868,28 +1926,38 @@ export default function Dashboard() {
           </Button>
         </div>
       </div>
-      <FiltersBar />
+      <div
+        style={{ "--entry-delay": "155ms" } as CSSProperties}
+        className={cn(entryMode === "hidden" && "opacity-0", entryMode === "cascade" && "entry-cascade-item")}
+      >
+        <FiltersBar />
+      </div>
 
       <div className="space-y-2.5 sm:space-y-3">
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
           <Kpi id="ativos" label="Temporários ativos" value={v(d?.kpis.ativos)} icon={UserCheck} tone="green" sub={`Efetivo em ${fmtDate(ref)}`}
             className="col-span-2 md:col-span-1"
+            entryMode={entryMode} entryDelayMs={205}
             isHighlighted={hoveredKpi === "ativos"} isDimmed={hoveredKpi !== null && hoveredKpi !== "ativos"}
             onHoverChange={(h) => setHoveredKpi(h ? "ativos" : null)}
             onClick={() => setDrill({ title: "Temporários ativos", params: { ...base, status: "ATIVO", ativo_em: ref } })} />
           <Kpi id="desligamentos" label="Distratos / desligamentos" value={v(d?.kpis.desligamentos_periodo)} icon={UserMinus} tone="red" sub={periodoTxt}
+            entryMode={entryMode} entryDelayMs={240}
             isHighlighted={hoveredKpi === "desligamentos"} isDimmed={hoveredKpi !== null && hoveredKpi !== "desligamentos"}
             onHoverChange={(h) => setHoveredKpi(h ? "desligamentos" : null)}
             onClick={() => setDrill({ title: "Desligamentos no período", params: { ...deslParams, status: "DESLIGADO" }, variant: "desligados" })} />
           <Kpi id="top-ubm" label="UBM DE MAIOR EFETIVO" value={d ? fmtNum(d.kpis.top_ubm_total) : "—"} icon={Building2} tone="blue" sub={d?.kpis.top_ubm_nome ?? "—"}
+            entryMode={entryMode} entryDelayMs={275}
             isHighlighted={hoveredKpi === "top-ubm"} isDimmed={hoveredKpi !== null && hoveredKpi !== "top-ubm"}
             onHoverChange={(h) => setHoveredKpi(h ? "top-ubm" : null)}
             onClick={() => d?.kpis.top_ubm_id && setDrill({ title: d.kpis.top_ubm_nome ?? "UBM", params: { ...base, status: "ATIVO", lotacao_id: d.kpis.top_ubm_id, ativo_em: ref } })} />
           <Kpi id="contratos-a-vencer" label="Contratos a vencer" value={v(d?.kpis.a_vencer)} icon={Clock} tone="amber" sub={`Próximos ${d?.alerta_dias ?? "—"} dias`}
+            entryMode={entryMode} entryDelayMs={310}
             isHighlighted={hoveredKpi === "contratos-a-vencer"} isDimmed={hoveredKpi !== null && hoveredKpi !== "contratos-a-vencer"}
             onHoverChange={(h) => setHoveredKpi(h ? "contratos-a-vencer" : null)}
             onClick={() => setDrill({ title: "Contratos a vencer", params: { ...base, status: "ATIVO", venc: "a_vencer" } })} />
           <Kpi id="sub-judice" label="Militares sub judice" value={v(d?.kpis.sub_judice)} icon={Scale} tone="amber" sub={`Ativos em ${fmtDate(ref)}`}
+            entryMode={entryMode} entryDelayMs={345}
             isHighlighted={hoveredKpi === "sub-judice"} isDimmed={hoveredKpi !== null && hoveredKpi !== "sub-judice"}
             onHoverChange={(h) => setHoveredKpi(h ? "sub-judice" : null)}
             onClick={() => setDrill({ title: "Militares sub judice", params: { ...base, status: "ATIVO", sub_judice: "true", ativo_em: ref } })} />
@@ -1901,6 +1969,7 @@ export default function Dashboard() {
             return (
               <Kpi key={c.chave} id={catId} label={c.nome} value={fmtNum(c.total)} icon={CAT_ICON[c.chave] ?? Briefcase} tone={CAT_TONE[c.chave] ?? "sky"} sub="Ativos no cargo"
                 className={isOddLast ? "col-span-2 md:col-span-1" : undefined}
+                entryMode={entryMode} entryDelayMs={290 + idx * 35}
                 isHighlighted={hoveredKpi === catId} isDimmed={hoveredKpi !== null && hoveredKpi !== catId}
                 onHoverChange={(h) => setHoveredKpi(h ? catId : null)}
                 onClick={() => setDrill({ title: `${c.nome} — ativos`, params: { ...base, status: "ATIVO", categoria: c.chave, ativo_em: ref } })} />
@@ -1910,7 +1979,7 @@ export default function Dashboard() {
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <ChartCard id="efetivo-cargo-ano" glowRgb="59, 130, 246" title="Inclusões por cargo/função e ano" desc={`Militares incluídos em cada ano (inclui posteriores desligamentos) · ${periodoTxt}. Clique para listar.`}>
+        <ChartCard id="efetivo-cargo-ano" entryMode={entryMode} entryDelayMs={370} glowRgb="59, 130, 246" title="Inclusões por cargo/função e ano" desc={`Militares incluídos em cada ano (inclui posteriores desligamentos) · ${periodoTxt}. Clique para listar.`}>
           {d && d.efetivo_cargo_ano.length ? (
             <EfetivoCargoGroupedChart
               rows={d.efetivo_cargo_ano}
@@ -1932,6 +2001,8 @@ export default function Dashboard() {
 
         <ChartCard
           id="desligamentos"
+          entryMode={entryMode}
+          entryDelayMs={420}
           glowRgb="239, 68, 68"
           title="Desligamentos por cargo, ano e motivo"
           desc={
@@ -1984,7 +2055,7 @@ export default function Dashboard() {
           ) : <Empty text="Nenhum desligamento registrado no período" />}
         </ChartCard>
 
-        <ChartCard id="efetivo-ubm" glowRgb="34, 211, 238" title="Efetivo de temporários por UBM" desc={`Ativos em ${fmtDate(ref)} · ${d?.por_ubm.length ?? 0} lotações`}
+        <ChartCard id="efetivo-ubm" entryMode={entryMode} entryDelayMs={470} glowRgb="34, 211, 238" title="Efetivo de temporários por UBM" desc={`Ativos em ${fmtDate(ref)} · ${d?.por_ubm.length ?? 0} lotações`}
           action={d && d.por_ubm.length > 12 ? (
             <button className="text-xs font-semibold text-blue-400 hover:text-blue-300" onClick={() => setUbmAll(!ubmAll)} data-testid="ubm-toggle-all">
               {ubmAll ? "Mostrar 12 maiores" : "Mostrar todas"}
@@ -2004,7 +2075,7 @@ export default function Dashboard() {
           ) : <Empty />}
         </ChartCard>
 
-        <ChartCard id="evolucao" glowRgb="96, 165, 250" title="Evolução do efetivo" desc="Efetivo ativo acumulado separado das movimentações (entradas e saídas)."
+        <ChartCard id="evolucao" entryMode={entryMode} entryDelayMs={520} glowRgb="96, 165, 250" title="Evolução do efetivo" desc="Efetivo ativo acumulado separado das movimentações (entradas e saídas)."
           className="flex flex-col"
           action={
             <Tabs value={evoView} onValueChange={(x) => setEvoView(String(x))}>
@@ -2045,7 +2116,7 @@ export default function Dashboard() {
           ) : <Empty />}
         </ChartCard>
 
-        <ChartCard id="distribuicao" glowRgb="16, 185, 129" title="Distribuição por Cargos e Editais" desc={`Efetivo em ${fmtDate(ref)} — use os filtros de período para consultar datas anteriores`}
+        <ChartCard id="distribuicao" entryMode={entryMode} entryDelayMs={570} glowRgb="16, 185, 129" title="Distribuição por Cargos e Editais" desc={`Efetivo em ${fmtDate(ref)} — use os filtros de período para consultar datas anteriores`}
           action={
             <Tabs value={distView} onValueChange={(x) => setDistView(String(x))}>
               <TabsList><TabsTrigger value="cargo" data-testid="distribuicao-tab-cargo">Por cargo</TabsTrigger><TabsTrigger value="edital" data-testid="distribuicao-tab-edital">Por edital</TabsTrigger></TabsList>
@@ -2069,7 +2140,7 @@ export default function Dashboard() {
           ) : <Empty />}
         </ChartCard>
 
-        <ChartCard id="faixas-vencimento" glowRgb="245, 158, 11" title="Contratos a vencer por intervalo de dias" desc={`Somente cadastros ativos, relativo a ${fmtDate(d?.data_hoje)}. A data final não desliga automaticamente.`}>
+        <ChartCard id="faixas-vencimento" entryMode={entryMode} entryDelayMs={620} glowRgb="245, 158, 11" title="Contratos a vencer por intervalo de dias" desc={`Somente cadastros ativos, relativo a ${fmtDate(d?.data_hoje)}. A data final não desliga automaticamente.`}>
           {d ? (
             <div className="h-[210px] w-full sm:h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
