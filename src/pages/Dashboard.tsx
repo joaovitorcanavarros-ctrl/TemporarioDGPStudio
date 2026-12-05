@@ -130,16 +130,16 @@ function Kpi({
       data-testid={`kpi-${id}`}
       style={
         {
-          background: "linear-gradient(175deg, rgba(16, 26, 46, 0.68) 0%, rgba(9, 15, 28, 0.78) 100%)",
-          borderColor: isHighlighted ? `${palette.hex}99` : "rgba(255, 255, 255, 0.10)",
+          background: "#0B1220",
+          borderColor: isHighlighted ? `${palette.hex}99` : "rgba(255, 255, 255, 0.08)",
           boxShadow: isHighlighted
-            ? `0 0 0 1px ${palette.hex}44, 0 18px 38px -10px ${palette.hex}55, 0 16px 32px -12px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.16)`
-            : "inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 32px -14px rgba(0, 0, 0, 0.85)",
+            ? `0 0 0 1px ${palette.hex}44, 0 18px 38px -10px ${palette.hex}55, 0 16px 32px -12px rgba(0, 0, 0, 0.85)`
+            : "0 14px 32px -16px rgba(0, 0, 0, 0.72)",
           "--entry-delay": `${entryDelayMs}ms`,
         } as CSSProperties
       }
       className={cn(
-        "group relative overflow-hidden rounded-xl border backdrop-blur-xl backdrop-saturate-150 px-3 pb-3 pt-2.5 sm:px-4 sm:pb-4 sm:pt-3 text-left cursor-pointer focus-visible:outline-none",
+        "group relative overflow-hidden rounded-xl border px-3 pb-3 pt-2.5 sm:px-4 sm:pb-4 sm:pt-3 text-left cursor-pointer focus-visible:outline-none",
         "transition-[transform,opacity,border-color,box-shadow] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]",
         entryMode === "hidden"
           ? "opacity-0"
@@ -329,16 +329,16 @@ function ChartCard({
       onTouchEnd={() => setActive(false)}
       style={
         {
-          background: "linear-gradient(175deg, rgba(16, 26, 46, 0.68) 0%, rgba(9, 15, 28, 0.78) 100%)",
-          borderColor: active ? `rgba(${glowRgb}, 0.45)` : "rgba(255, 255, 255, 0.10)",
+          background: "#0B1220",
+          borderColor: active ? `rgba(${glowRgb}, 0.45)` : "rgba(255, 255, 255, 0.08)",
           boxShadow: active
-            ? `0 0 0 1px rgba(${glowRgb}, 0.22), 0 18px 38px -12px rgba(${glowRgb}, 0.30), 0 16px 32px -12px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(255, 255, 255, 0.14)`
-            : "inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 32px -14px rgba(0, 0, 0, 0.85)",
+            ? `0 0 0 1px rgba(${glowRgb}, 0.22), 0 18px 38px -12px rgba(${glowRgb}, 0.28), 0 16px 32px -12px rgba(0, 0, 0, 0.85)`
+            : "0 14px 32px -16px rgba(0, 0, 0, 0.72)",
           "--entry-delay": `${entryDelayMs}ms`,
         } as CSSProperties
       }
       className={cn(
-        "relative overflow-hidden rounded-xl border backdrop-blur-xl backdrop-saturate-150 p-4 sm:p-5",
+        "relative overflow-hidden rounded-xl border p-4 sm:p-5",
         "transition-[border-color,box-shadow] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]",
         entryMode === "hidden"
           ? "opacity-0"

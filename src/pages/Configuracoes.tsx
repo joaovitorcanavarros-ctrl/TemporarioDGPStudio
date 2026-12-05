@@ -112,8 +112,8 @@ function CrudTab({ title, rows, fields, endpoint, invalidateKey, canEdit, canDel
       <div className="max-h-[560px] overflow-auto">
         <Table>
           <TableHeader><TableRow className="border-white/[0.08] hover:bg-transparent">
-            {display.map((d) => <TableHead key={d.key} className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-[11px] uppercase text-slate-400">{d.label}</TableHead>)}
-            {canEdit && <TableHead className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-right text-[11px] uppercase text-slate-400">Ações</TableHead>}
+            {display.map((d) => <TableHead key={d.key} className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">{d.label}</TableHead>)}
+            {canEdit && <TableHead className="sticky top-0 bg-[#080E1B] text-right text-[11px] uppercase text-slate-400">Ações</TableHead>}
           </TableRow></TableHeader>
           <TableBody>
             {visible.map((r) => (

@@ -153,14 +153,13 @@ export default function AppShell() {
                   ? { duration: 0 }
                   : { duration: 0.72, delay: entryPhase === "docking" ? 0.12 : 0, ease: [0.22, 1, 0.36, 1] }
               }
-              style={{
-                background:
-                  "linear-gradient(180deg, rgba(16, 26, 46, 0.68) 0%, rgba(9, 15, 28, 0.78) 100%)",
-                boxShadow:
-                  "0 22px 48px -16px rgba(0, 0, 0, 0.90), inset 0 1px 0 0 rgba(255, 255, 255, 0.12)",
-              }}
-              className="flex min-h-[54px] items-center gap-2 rounded-2xl border border-white/[0.11] px-2.5 py-2 backdrop-blur-2xl backdrop-saturate-150 sm:min-h-[64px] sm:gap-3.5 sm:px-5 sm:py-2.5"
+              className="glass-bar-host relative overflow-hidden rounded-2xl"
             >
+              <div
+                aria-hidden="true"
+                className="glass-bar pointer-events-none absolute inset-0 z-0 rounded-[inherit] border"
+              />
+              <div className="relative z-10 flex min-h-[54px] items-center gap-2 px-2.5 py-2 sm:min-h-[64px] sm:gap-3.5 sm:px-5 sm:py-2.5">
               <Button
                 variant="ghost"
                 size="icon"
@@ -201,7 +200,7 @@ export default function AppShell() {
                     to="/temporarios/novo"
                     aria-label="Novo cadastro"
                     title="Novo cadastro"
-                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/50 bg-blue-600/20 text-blue-200 transition-colors active:scale-95 hover:bg-blue-600/30 sm:hidden"
+                    className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-blue-300/35 bg-blue-500/22 text-blue-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] transition-colors active:scale-95 hover:bg-blue-500/32 sm:hidden"
                     data-testid="header-new-button-mobile"
                   >
                     <UserPlus className="size-4" />
@@ -211,7 +210,7 @@ export default function AppShell() {
                     onPointerMove={handleMagneticMove}
                     onPointerLeave={handleMagneticReset}
                     onPointerCancel={handleMagneticReset}
-                    className="group relative hidden h-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-blue-500/50 bg-[#162234]/85 px-4 text-xs font-semibold text-blue-100 whitespace-nowrap [transform:translate(var(--magnetic-x,0px),var(--magnetic-y,0px))] transition-[transform,color,border-color,box-shadow] duration-[220ms] ease-[cubic-bezier(.16,1,.3,1)] hover:border-blue-400 hover:text-white hover:shadow-[0_10px_24px_-6px_rgba(37,99,235,0.65)] focus-visible:border-blue-400 focus-visible:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:inline-flex"
+                    className="group relative hidden h-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-blue-300/35 bg-blue-500/18 px-4 text-xs font-semibold text-blue-50 shadow-[0_8px_22px_-8px_rgba(37,99,235,0.45),inset_0_1px_0_rgba(255,255,255,0.28)] whitespace-nowrap [transform:translate(var(--magnetic-x,0px),var(--magnetic-y,0px))] transition-[transform,color,border-color,box-shadow] duration-[220ms] ease-[cubic-bezier(.16,1,.3,1)] hover:border-blue-300/55 hover:text-white hover:shadow-[0_10px_24px_-6px_rgba(37,99,235,0.65),inset_0_1px_0_rgba(255,255,255,0.34)] focus-visible:border-blue-400 focus-visible:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:inline-flex"
                     data-testid="header-new-button"
                   >
                     <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -243,6 +242,7 @@ export default function AppShell() {
               >
                 <LogOut className="size-4" />
               </Button>
+              </div>
             </motion.div>
           </header>
           <main className="mx-auto max-w-[1800px] px-3 py-4 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:px-6 sm:py-5 lg:px-6 lg:pb-6">
@@ -254,7 +254,7 @@ export default function AppShell() {
         <nav
           aria-label="Navegação principal mobile"
           data-testid="mobile-bottom-nav"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.10] bg-[#060B16]/84 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_-14px_36px_rgba(0,0,0,0.85)] pb-safe lg:hidden"
+          className="glass-bar fixed inset-x-0 bottom-0 z-30 border-t pb-safe lg:hidden"
         >
           <div className="mx-auto grid h-14 max-w-lg grid-cols-5 items-center px-1">
             {mobileNavTabs.map((tab) => {

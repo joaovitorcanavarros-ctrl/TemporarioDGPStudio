@@ -164,17 +164,6 @@ export default function GlassySidebar({
     .map((p) => p[0]?.toUpperCase())
     .join("");
 
-  // Vidro fosco translúcido (glassmorphism) deixando transparecer suavemente o fundo animado
-  const glassStyle: CSSProperties = {
-    background:
-      "linear-gradient(165deg, rgba(22, 30, 56, 0.30) 0%, rgba(12, 18, 38, 0.38) 54%, rgba(20, 15, 44, 0.32) 100%)",
-    border: "1px solid rgba(255, 255, 255, 0.14)",
-    boxShadow:
-      "0 24px 60px -18px rgba(2, 6, 20, 0.62), inset 0 1px 0 0 rgba(255, 255, 255, 0.20), inset 0 -1px 0 0 rgba(255, 255, 255, 0.05)",
-    backdropFilter: "blur(26px) saturate(165%)",
-    WebkitBackdropFilter: "blur(26px) saturate(165%)",
-  };
-
   const navBrandStyle = { "--nav-brand": "#E2E8F0" } as CSSProperties;
 
   const renderMenuLink = (item: MenuItem) => {
@@ -185,8 +174,12 @@ export default function GlassySidebar({
       <div
         key={item.id}
         className="relative flex justify-center"
-        onMouseEnter={() => setHoveredItem(item.id)}
-        onMouseLeave={() => setHoveredItem(null)}
+        onMouseEnter={() => {
+          if (!isExpanded) setHoveredItem(item.id);
+        }}
+        onMouseLeave={() => {
+          if (!isExpanded) setHoveredItem(null);
+        }}
       >
         <NavLink
           to={item.to}
@@ -312,11 +305,10 @@ export default function GlassySidebar({
   return (
     <aside
       data-testid="sidebar"
-      style={glassStyle}
       className={cn(
-        "flex flex-col backdrop-blur-2xl backdrop-saturate-150 select-none transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
+        "flex flex-col select-none transition-[width,border-radius,opacity] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
         mobileMode
-          ? "h-full w-full rounded-none"
+          ? "relative h-full w-full rounded-none"
           : cn(
               "fixed bottom-3 left-3 top-3 z-30 hidden lg:flex",
               isExpanded ? "w-[288px] rounded-3xl" : "w-[76px] rounded-[38px]",
@@ -324,10 +316,16 @@ export default function GlassySidebar({
             )
       )}
     >
+      {/* Camada Liquid Glass isolada como irmão atrás do conteúdo (evita recorte retangular do backdrop-filter no hover das guias) */}
+      <div
+        aria-hidden="true"
+        className="glass-bar pointer-events-none absolute inset-0 z-0 rounded-[inherit] border"
+      />
+
       {/* 1. CABEÇALHO E BOTÃO ALTERNADOR CIRCULAR BRANCO */}
       <div
         className={cn(
-          "relative flex items-center pt-4 pb-3 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
+          "relative z-10 flex items-center pt-4 pb-3 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
           isExpanded ? "justify-between px-4" : "justify-center px-0"
         )}
       >
@@ -422,23 +420,12 @@ export default function GlassySidebar({
       {/* 2. MENU CENTRAL (MAIN & WORKSPACE COM TREE-VIEW) */}
       <nav
         className={cn(
-          "flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-2 scrollbar-none",
+          "relative z-10 flex-1 space-y-4 overflow-y-auto overflow-x-hidden py-2 scrollbar-none",
           isExpanded ? "px-3" : "px-0"
         )}
       >
-        {/* GRUPO MAIN */}
+        {/* GRUPO PRINCIPAL */}
         <div className="space-y-1">
-          <div
-            className={cn(
-              "overflow-hidden whitespace-nowrap px-3 transition-all duration-300",
-              isExpanded ? "h-5 opacity-100 delay-75" : "h-0 opacity-0"
-            )}
-          >
-            <span className="font-sans text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
-              MAIN
-            </span>
-          </div>
-
           {mainItems.map(renderMenuLink)}
         </div>
 
@@ -465,8 +452,12 @@ export default function GlassySidebar({
           <div className="space-y-1">
             <div
               className="relative flex justify-center"
-              onMouseEnter={() => setHoveredItem("__projects_tree__")}
-              onMouseLeave={() => setHoveredItem(null)}
+              onMouseEnter={() => {
+                if (!isExpanded) setHoveredItem("__projects_tree__");
+              }}
+              onMouseLeave={() => {
+                if (!isExpanded) setHoveredItem(null);
+              }}
             >
               <button
                 type="button"
@@ -599,15 +590,19 @@ export default function GlassySidebar({
       </nav>
 
       {/* 3. RODAPÉ (CARD DE PERFIL DO USUÁRIO) */}
-      <div className={cn("mt-auto border-t border-white/[0.08] pt-2.5 pb-3.5", mobileMode && "pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]", isExpanded ? "px-3" : "px-0")}>
+      <div className={cn("relative z-10 mt-auto border-t border-white/[0.08] pt-2.5 pb-3.5", mobileMode && "pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]", isExpanded ? "px-3" : "px-0")}>
         <div
           className="relative flex justify-center"
-          onMouseEnter={() => setHoveredItem("__user_profile__")}
-          onMouseLeave={() => setHoveredItem(null)}
+          onMouseEnter={() => {
+            if (!isExpanded) setHoveredItem("__user_profile__");
+          }}
+          onMouseLeave={() => {
+            if (!isExpanded) setHoveredItem(null);
+          }}
         >
           <div
             className={cn(
-              "flex items-center rounded-2xl border border-white/[0.12] bg-white/[0.06] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-300",
+              "flex items-center rounded-2xl border border-white/[0.12] bg-white/[0.06] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] transition-all duration-300",
               isExpanded ? "w-full justify-between gap-2.5 p-2.5" : "size-11 justify-center p-0"
             )}
           >

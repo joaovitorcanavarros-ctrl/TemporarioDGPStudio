@@ -603,7 +603,7 @@ export default function Importacao() {
           )}
           <div className="glass-panel max-h-[520px] overflow-auto rounded-xl border" data-testid="import-lines">
             <table className="w-full text-xs">
-              <thead className="sticky top-0"><tr className="bg-[#060B15]/88 backdrop-blur-md text-left text-slate-400">
+              <thead className="sticky top-0"><tr className="bg-[#080E1B] text-left text-slate-400">
                 <th className="px-3 py-2">Linha</th><th className="px-3 py-2">Matrícula</th><th className="px-3 py-2">Nome</th><th className="px-3 py-2">Ação</th><th className="px-3 py-2">Detalhes</th>
               </tr></thead>
               <tbody>

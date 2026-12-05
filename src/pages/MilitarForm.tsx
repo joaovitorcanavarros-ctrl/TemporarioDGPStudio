@@ -506,7 +506,7 @@ export default function MilitarForm() {
           </div>
         </section>
 
-        <div className="glass-panel grid grid-cols-2 gap-2 rounded-xl border p-3 sm:sticky sm:bottom-2 sm:flex sm:flex-wrap sm:px-4 sm:py-3">
+        <div className="glass-bar grid grid-cols-2 gap-2 rounded-xl border p-3 sm:sticky sm:bottom-2 sm:flex sm:flex-wrap sm:px-4 sm:py-3">
           <Button type="submit" disabled={mut.isPending} className="col-span-2 h-11 sm:col-span-1 sm:h-9 bg-blue-600 hover:bg-blue-700 active:scale-[0.98] transition-transform" data-testid="save-button">
             <Save className="size-4" /> Salvar Cadastro
           </Button>

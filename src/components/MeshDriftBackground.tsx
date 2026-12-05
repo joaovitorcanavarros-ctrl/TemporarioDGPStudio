@@ -375,9 +375,6 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
     let contextLost = false;
     let disposed = false;
 
-    const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let reduceMotion = motionQuery.matches;
-
     const destroyPipeline = () => {
       if (positionBuffer) {
         gl.deleteBuffer(positionBuffer);
@@ -478,7 +475,7 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
       if (disposed || contextLost || !program) return;
       gl.useProgram(program);
       if (locScene) {
-        gl.uniform4f(locScene, canvas.width, canvas.height, elapsedSeconds * 0.29, 4.0);
+        gl.uniform4f(locScene, canvas.width, canvas.height, elapsedSeconds * 0.75, 4.0);
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
@@ -492,12 +489,21 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
     };
 
     const tick = (now: number) => {
-      if (disposed || contextLost || document.hidden || reduceMotion) {
+      if (disposed || contextLost) {
         stopLoop();
         return;
       }
 
-      const dt = lastFrameTime === null ? 0 : Math.min((now - lastFrameTime) / 1000, 0.1);
+      if (document.hidden) {
+        lastFrameTime = null;
+        rafId = window.requestAnimationFrame(tick);
+        return;
+      }
+
+      const dt =
+        lastFrameTime === null
+          ? 1 / 60
+          : Math.max(0, Math.min((now - lastFrameTime) / 1000, 0.1));
       lastFrameTime = now;
       elapsedSeconds += dt;
 
@@ -506,31 +512,16 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
     };
 
     const startLoop = () => {
-      if (disposed || contextLost || document.hidden) return;
-      if (reduceMotion) {
-        drawFrame();
-        return;
-      }
+      if (disposed || contextLost) return;
       if (rafId === null) {
         lastFrameTime = null;
         rafId = window.requestAnimationFrame(tick);
       }
     };
 
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        stopLoop();
-      } else {
-        startLoop();
-      }
-    };
-
-    const handleMotionChange = (event: MediaQueryListEvent) => {
-      reduceMotion = event.matches;
-      if (reduceMotion) {
-        stopLoop();
-        drawFrame();
-      } else {
+    const handleVisibilityOrFocus = () => {
+      if (!document.hidden) {
+        lastFrameTime = null;
         startLoop();
       }
     };
@@ -545,6 +536,7 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
       contextLost = false;
       if (initPipeline()) {
         resize();
+        drawFrame();
         startLoop();
       }
     };
@@ -556,30 +548,25 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
 
     const resizeObserver = new ResizeObserver(() => {
       resize();
-      if (reduceMotion || document.hidden) {
-        drawFrame();
-      }
+      drawFrame();
     });
     resizeObserver.observe(container);
 
-    document.addEventListener("visibilitychange", handleVisibilityChange);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    window.addEventListener("pageshow", handleVisibilityOrFocus);
     canvas.addEventListener("webglcontextlost", handleContextLost);
     canvas.addEventListener("webglcontextrestored", handleContextRestored);
-
-    if (typeof motionQuery.addEventListener === "function") {
-      motionQuery.addEventListener("change", handleMotionChange);
-    }
 
     return () => {
       disposed = true;
       stopLoop();
       resizeObserver.disconnect();
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      window.removeEventListener("pageshow", handleVisibilityOrFocus);
       canvas.removeEventListener("webglcontextlost", handleContextLost);
       canvas.removeEventListener("webglcontextrestored", handleContextRestored);
-      if (typeof motionQuery.removeEventListener === "function") {
-        motionQuery.removeEventListener("change", handleMotionChange);
-      }
       destroyPipeline();
     };
   }, []);
@@ -589,7 +576,7 @@ export default function MeshDriftBackground({ className }: MeshDriftBackgroundPr
       ref={containerRef}
       aria-hidden="true"
       className={cn(
-        "pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#040814]",
+        "pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#040814] transform-gpu",
         className
       )}
     >

@@ -492,7 +492,7 @@ export default function Login() {
                 className="relative"
               >
                 <div
-                  className="relative space-y-6 rounded-2xl border border-white/[0.15] bg-gradient-to-br from-[#0E182D]/66 via-[#0A1324]/60 to-[#190911]/68 p-8 sm:p-9 shadow-[0_32px_84px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl backdrop-saturate-150 ring-1 ring-white/10"
+                  className="relative space-y-6 rounded-2xl border border-white/[0.10] bg-[#0B1220] p-8 sm:p-9 shadow-[0_32px_84px_rgba(0,0,0,0.88)]"
                   data-testid="login-form"
                 >
           {/* Card Header */}

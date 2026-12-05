@@ -47,7 +47,12 @@ export default function FiltersBar({ hideStatus, hideCargo, onReset }: Props) {
   });
 
   return (
-    <div data-testid="filters-bar" className="glass-panel rounded-xl border p-3">
+    <div data-testid="filters-bar" className="glass-bar-host relative overflow-hidden rounded-xl p-3">
+      <div
+        aria-hidden="true"
+        className="glass-bar pointer-events-none absolute inset-0 z-0 rounded-[inherit] border"
+      />
+      <div className="relative z-10">
       {/* Cabeçalho retrátil apenas no mobile */}
       <div className="flex items-center justify-between gap-2 sm:hidden">
         <button
@@ -167,6 +172,7 @@ export default function FiltersBar({ hideStatus, hideCargo, onReset }: Props) {
         >
           <FilterX className="size-4" /> Limpar filtros
         </Button>
+      </div>
       </div>
     </div>
   );

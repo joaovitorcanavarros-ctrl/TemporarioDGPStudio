@@ -9,15 +9,16 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/80",
+        default:
+          "border-blue-300/35 bg-gradient-to-b from-blue-500/75 to-blue-600/82 text-white shadow-[0_8px_22px_-8px_rgba(37,99,235,0.62),inset_0_1px_0_rgba(255,255,255,0.34)] backdrop-blur-md backdrop-saturate-150 hover:border-blue-200/50 hover:from-blue-500/88 hover:to-blue-600/92",
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-white/[0.18] bg-white/[0.08] text-slate-100 shadow-[0_8px_20px_-10px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.24)] backdrop-blur-md backdrop-saturate-150 hover:border-white/[0.28] hover:bg-white/[0.14] hover:text-white aria-expanded:bg-white/[0.14] aria-expanded:text-white",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+          "border-white/[0.15] bg-white/[0.10] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] backdrop-blur-md backdrop-saturate-150 hover:border-white/[0.24] hover:bg-white/[0.16] hover:text-white aria-expanded:bg-white/[0.16] aria-expanded:text-white",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "border-transparent bg-transparent hover:border-white/[0.15] hover:bg-white/[0.09] hover:text-white hover:backdrop-blur-md hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] aria-expanded:bg-white/[0.09] aria-expanded:text-white",
         destructive:
-          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+          "border-red-400/30 bg-red-500/18 text-red-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] backdrop-blur-md backdrop-saturate-150 hover:border-red-400/45 hover:bg-red-500/28 hover:text-white focus-visible:border-destructive/40 focus-visible:ring-destructive/20",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

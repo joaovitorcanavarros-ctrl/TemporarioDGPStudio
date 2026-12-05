@@ -228,7 +228,7 @@ export default function Auditoria() {
       </div>
 
       {/* Search and Filters Bar */}
-      <div className="glass-panel flex flex-col gap-2.5 rounded-xl border p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:p-4">
+      <div className="glass-bar flex flex-col gap-2.5 rounded-xl border p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:p-4">
         <div className="relative w-full sm:flex-1 sm:min-w-[240px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400" />
           <Input
@@ -369,11 +369,11 @@ export default function Auditoria() {
           <Table>
             <TableHeader>
               <TableRow className="border-white/[0.08] hover:bg-transparent">
-                <TableHead className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-[11px] uppercase text-slate-400">Data e Hora</TableHead>
-                <TableHead className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-[11px] uppercase text-slate-400">Usuário Responsável</TableHead>
-                <TableHead className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-[11px] uppercase text-slate-400">Operação</TableHead>
-                <TableHead className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-[11px] uppercase text-slate-400">Entidade / ID</TableHead>
-                <TableHead className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-[11px] uppercase text-slate-400">Detalhes (Antes → Depois)</TableHead>
+                <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Data e Hora</TableHead>
+                <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Usuário Responsável</TableHead>
+                <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Operação</TableHead>
+                <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Entidade / ID</TableHead>
+                <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Detalhes (Antes → Depois)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

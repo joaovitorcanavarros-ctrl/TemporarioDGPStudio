@@ -103,7 +103,7 @@ export default function Relatorios() {
       </div>
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
         {/* Mobile / Tablet report picker so report content sits immediately above the fold */}
-        <div className="glass-panel rounded-xl border p-3 lg:hidden">
+        <div className="glass-bar rounded-xl border p-3 lg:hidden">
           <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Tipo de relatório
           </label>
@@ -115,7 +115,7 @@ export default function Relatorios() {
           />
         </div>
 
-        <nav className="glass-panel hidden space-y-1 rounded-xl border p-2 lg:block" data-testid="report-types">
+        <nav className="glass-bar hidden space-y-1 rounded-xl border p-2 lg:block" data-testid="report-types">
           {TIPOS.map((t) => (
             <button key={t.id} onClick={() => setTipo(t.id)} data-testid={`report-type-${t.id}`}
               className={cn("flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
@@ -449,7 +449,7 @@ export default function Relatorios() {
             <Table>
               <TableHeader>
                 <TableRow className="border-white/[0.08] hover:bg-transparent">
-                  {(r?.colunas ?? []).map((c) => <TableHead key={c.key} className="sticky top-0 bg-[#060B15]/88 backdrop-blur-md text-[11px] uppercase tracking-wider text-slate-400">{c.label}</TableHead>)}
+                  {(r?.colunas ?? []).map((c) => <TableHead key={c.key} className="sticky top-0 bg-[#080E1B] text-[11px] uppercase tracking-wider text-slate-400">{c.label}</TableHead>)}
                 </TableRow>
               </TableHeader>
               <TableBody>
