@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BadgeCheck, Clock, Pencil, RotateCcw, Trash2, UserMinus } from "lucide-react";
-import { DesligamentoDialog, QuickEditDialog, ReativarDialog } from "@/components/MilitarDialogs";
+import { ArrowLeft, BadgeCheck, Clock, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { QuickEditDialog, ReativarDialog } from "@/components/MilitarDialogs";
 import { AlertaBadge, StatusBadge } from "@/components/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -39,14 +39,10 @@ const fmtVal = (v: unknown) => (v === null || v === undefined || v === "" ? "—
 
 export default function MilitarDetalhe() {
   const { id } = useParams();
-  const nav = useNavigate();
   const qc = useQueryClient();
   const me = useMe();
-  const [desl, setDesl] = useState<Militar | null>(null);
   const [reat, setReat] = useState<Militar | null>(null);
   const [quickEdit, setQuickEdit] = useState<Militar | null>(null);
-  const [excluirModalOpen, setExcluirModalOpen] = useState(false);
-  const [excluindo, setExcluindo] = useState(false);
   const [selectingAlteracoes, setSelectingAlteracoes] = useState(false);
   const [selectedAlteracaoIds, setSelectedAlteracaoIds] = useState<string[]>([]);
   const [alteracoesToDelete, setAlteracoesToDelete] = useState<string[]>([]);
@@ -65,25 +61,6 @@ export default function MilitarDetalhe() {
     refetchOnWindowFocus: false,
   });
   const m = q.isError ? undefined : q.data;
-
-  const handleExcluir = async () => {
-    if (!m || !isAdmin(me.data)) return;
-    setExcluindo(true);
-    try {
-      await apiDelete(`/militares/${m.id}`);
-      toast.success("Cadastro do militar excluído com sucesso.");
-      void qc.invalidateQueries({ queryKey: ["militares"] });
-      void qc.invalidateQueries({ queryKey: ["dashboard"] });
-      void qc.invalidateQueries({ queryKey: ["auditoria"] });
-      nav("/temporarios", { replace: true });
-    } catch (err: any) {
-      console.error("Erro ao excluir militar:", err);
-      toast.error(errMsg(err, "Erro ao excluir cadastro do militar"));
-    } finally {
-      setExcluindo(false);
-      setExcluirModalOpen(false);
-    }
-  };
 
   const toggleAlteracaoSelection = (auditId: string) => {
     setSelectedAlteracaoIds((prev) =>
@@ -149,21 +126,8 @@ export default function MilitarDetalhe() {
                   </Link>
                 </>
               )}
-              {podeEditar(me.data) && m.status === "ATIVO" && (
-                <Button className="h-10 sm:h-9 justify-center bg-red-600 text-xs sm:text-sm text-white hover:bg-red-700" onClick={() => setDesl(m)} data-testid="detail-desligar-button"><UserMinus className="size-4" /> Desligar</Button>
-              )}
               {isAdmin(me.data) && m.status === "DESLIGADO" && (
                 <Button className="h-10 sm:h-9 justify-center bg-emerald-600 text-xs sm:text-sm text-white hover:bg-emerald-700" onClick={() => setReat(m)} data-testid="detail-reativar-button"><RotateCcw className="size-4" /> Reativar</Button>
-              )}
-              {isAdmin(me.data) && (
-                <Button
-                  variant="outline"
-                  className="h-10 sm:h-9 justify-center border-red-500/30 text-xs sm:text-sm text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                  onClick={() => setExcluirModalOpen(true)}
-                  data-testid="detail-delete-button"
-                >
-                  <Trash2 className="size-4" /> Excluir
-                </Button>
               )}
             </div>
           </div>
@@ -348,37 +312,8 @@ export default function MilitarDetalhe() {
           </div>
         </section>
       </div>
-      <DesligamentoDialog militar={desl} onClose={() => setDesl(null)} />
       <ReativarDialog militar={reat} onClose={() => setReat(null)} />
       <QuickEditDialog militar={quickEdit} onClose={() => setQuickEdit(null)} />
-
-      <Dialog open={excluirModalOpen} onOpenChange={setExcluirModalOpen}>
-        <DialogContent className="glass-dialog border text-white sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-lg font-bold text-red-400">Excluir Cadastro</DialogTitle>
-            <DialogDescription className="text-slate-300">
-              Tem certeza que deseja excluir definitivamente o cadastro de <strong>{m?.nome_completo}</strong> (Matrícula: {m?.matricula})? Esta ação removerá o militar permanentemente do banco de dados oficial do Firestore e do sistema.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4 flex justify-end gap-2">
-            <Button
-              variant="outline"
-              onClick={() => setExcluirModalOpen(false)}
-              disabled={excluindo}
-              className="border-white/[0.12] bg-white/[0.05] text-slate-300 hover:bg-white/[0.10] hover:text-white"
-            >
-              Cancelar
-            </Button>
-            <Button
-              onClick={handleExcluir}
-              disabled={excluindo}
-              className="bg-red-600 text-white hover:bg-red-700"
-            >
-              {excluindo ? "Excluindo..." : "Confirmar Exclusão"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={alteracoesToDelete.length > 0} onOpenChange={(open) => { if (!open && !excluindoAlteracoes) setAlteracoesToDelete([]); }}>
         <DialogContent className="glass-dialog border text-white sm:max-w-md" data-testid="delete-alteracoes-dialog">

@@ -57,6 +57,9 @@ const EMPTY: F = {
   renovacao_contrato: false, ano_contrato: "1",
 };
 
+const DARK_FIELD_CLASS =
+  "bg-[#060B15]/75 dark:bg-[#060B15]/75 hover:bg-[#0B1424]/85 dark:hover:bg-[#0B1424]/85 border-white/[0.10] text-slate-100";
+
 function Field({ label, error, children, req, className }: { label: string; error?: string; children: ReactNode; req?: boolean; className?: string }) {
   return (
     <div className={`space-y-1.5 ${className ?? ""}`}>
@@ -330,10 +333,10 @@ export default function MilitarForm() {
           <h3 className="mb-3.5 sm:mb-4 text-xs font-semibold uppercase tracking-wider text-slate-400">Identificação</h3>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Matrícula / vínculo" req error={e.matricula?.message}>
-              <Input className="num h-10 sm:h-9" data-testid="input-matricula" placeholder="000000/01" {...form.register("matricula", { onBlur: checkMatricula })} />
+              <Input className={cn("num h-10 sm:h-9", DARK_FIELD_CLASS)} data-testid="input-matricula" placeholder="000000/01" {...form.register("matricula", { onBlur: checkMatricula })} />
             </Field>
             <Field label="Nome completo" req error={e.nome_completo?.message} className="sm:col-span-2">
-              <Input className="h-10 sm:h-9" data-testid="input-nome" {...form.register("nome_completo")} />
+              <Input className={cn("h-10 sm:h-9", DARK_FIELD_CLASS)} data-testid="input-nome" {...form.register("nome_completo")} />
             </Field>
           </div>
         </section>
@@ -382,7 +385,7 @@ export default function MilitarForm() {
               )} />
             </Field>
             <Field label="DOE — incorporação">
-              <Input data-testid="input-doe" placeholder="Ex.: DOE Nº 29.266, pág. 12" {...form.register("doe_incorporacao")} />
+              <Input className={DARK_FIELD_CLASS} data-testid="input-doe" placeholder="Ex.: DOE Nº 29.266, pág. 12" {...form.register("doe_incorporacao")} />
             </Field>
             <Field label="Militar sub judice?" req>
               <Controller control={form.control} name="sub_judice" render={({ field }) => (
@@ -391,12 +394,12 @@ export default function MilitarForm() {
               )} />
             </Field>
             <Field label="Data de inclusão no efetivo" req error={e.data_inclusao?.message}>
-              <Input type="date" className="[color-scheme:dark]" data-testid="input-data-inclusao" {...form.register("data_inclusao")} />
+              <Input type="date" className={cn("[color-scheme:dark]", DARK_FIELD_CLASS)} data-testid="input-data-inclusao" {...form.register("data_inclusao")} />
             </Field>
             <Field label="Data de vencimento do contrato" req error={e.data_vencimento_contrato?.message}>
               <Input
                 type="date"
-                className="[color-scheme:dark]"
+                className={cn("[color-scheme:dark]", DARK_FIELD_CLASS)}
                 data-testid="input-data-vencimento"
                 {...vencRegister}
                 onBlur={(ev) => {
@@ -482,7 +485,7 @@ export default function MilitarForm() {
             {status === "DESLIGADO" && (
               <>
                 <Field label="Data do desligamento" req error={e.data_desligamento?.message}>
-                  <Input type="date" max={hoje} className="h-10 sm:h-9 [color-scheme:dark]" data-testid="input-data-desligamento" {...form.register("data_desligamento")} />
+                  <Input type="date" max={hoje} className={cn("h-10 sm:h-9 [color-scheme:dark]", DARK_FIELD_CLASS)} data-testid="input-data-desligamento" {...form.register("data_desligamento")} />
                 </Field>
                 <Field label="Status de desligamento" req error={e.motivo_desligamento_id?.message}>
                   <Controller control={form.control} name="motivo_desligamento_id" render={({ field }) => (
@@ -491,13 +494,14 @@ export default function MilitarForm() {
                   )} />
                 </Field>
                 <Field label="Documento / processo">
-                  <Input className="h-10 sm:h-9" data-testid="input-documento" {...form.register("documento_desligamento")} />
+                  <Input className={cn("h-10 sm:h-9", DARK_FIELD_CLASS)} data-testid="input-documento" {...form.register("documento_desligamento")} />
                 </Field>
               </>
             )}
             <Field label={status === "DESLIGADO" ? "Motivo do desligamento" : "Observações"} className="sm:col-span-2">
               <Textarea
                 rows={3}
+                className={DARK_FIELD_CLASS}
                 data-testid="input-observacoes"
                 placeholder={status === "DESLIGADO" ? "Informe os detalhes e justificativa do motivo do desligamento..." : "Observações..."}
                 {...form.register("observacoes")}

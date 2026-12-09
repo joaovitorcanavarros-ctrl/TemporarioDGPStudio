@@ -1,20 +1,21 @@
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import FieldSelect from "@/components/FieldSelect";
+import { StatusBadge } from "@/components/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
-import { errMsg } from "@/lib/format";
+import { errMsg, qs } from "@/lib/format";
 import { PERFIL_LABEL, isAdmin, useCatalogos, useMe } from "@/lib/hooks";
-import type { Config, UserOut } from "@/lib/types";
+import type { Config, Militar, MilitarPage, UserOut } from "@/lib/types";
 import Auditoria from "@/pages/Auditoria";
 
 type Row = Record<string, unknown> & { id: string };
@@ -225,6 +226,273 @@ function CrudTab({ title, rows, fields, endpoint, invalidateKey, canEdit, canDel
   );
 }
 
+function ExcluirCadastrosTab() {
+  const qc = useQueryClient();
+  const [buscaInput, setBuscaInput] = useState("");
+  const [buscaAplicada, setBuscaAplicada] = useState("");
+  const [alvo, setAlvo] = useState<Militar | null>(null);
+  const [confirmacaoMatricula, setConfirmacaoMatricula] = useState("");
+
+  useEffect(() => {
+    const trimmed = buscaInput.trim();
+    if (!trimmed) {
+      setBuscaAplicada("");
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setBuscaAplicada(trimmed);
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [buscaInput]);
+
+  const termoValido = buscaAplicada.length >= 2;
+
+  const resultado = useQuery({
+    queryKey: ["militares", "exclusao-config", buscaAplicada],
+    queryFn: () =>
+      apiGet<MilitarPage>(
+        `/militares${qs({
+          q: buscaAplicada,
+          page: 1,
+          page_size: 25,
+          sort: "nome_completo",
+          direction: "asc",
+        })}`
+      ),
+    enabled: termoValido,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  const excluirMut = useMutation({
+    mutationFn: (m: Militar) => apiDelete(`/militares/${m.id}`),
+    onSuccess: (_data, m) => {
+      toast.success(`Cadastro de ${m.nome_completo} excluído permanentemente.`);
+      setAlvo(null);
+      setConfirmacaoMatricula("");
+      void qc.invalidateQueries({ queryKey: ["militares"] });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: ["auditoria"] });
+      void qc.invalidateQueries({ queryKey: ["meta"] });
+    },
+    onError: (err) => {
+      toast.error(errMsg(err, "Erro ao excluir cadastro do militar"));
+    },
+  });
+
+  const abrirConfirmacao = (m: Militar) => {
+    setAlvo(m);
+    setConfirmacaoMatricula("");
+  };
+
+  const matriculaEsperada = (alvo?.matricula ?? "").trim().toLowerCase();
+  const matriculaConferida = Boolean(
+    alvo && confirmacaoMatricula.trim().toLowerCase() === matriculaEsperada
+  );
+
+  const items = resultado.data?.items ?? [];
+  const total = resultado.data?.total ?? 0;
+
+  return (
+    <div className="space-y-4" data-testid="excluir-cadastros-tab">
+      <div className="rounded-xl border border-red-500/30 bg-red-950/20 p-4">
+        <div className="flex items-start gap-3">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-400" />
+          <div>
+            <h4 className="text-sm font-bold text-red-200">Área Restrita — Exclusão Definitiva de Cadastros</h4>
+            <p className="mt-1 text-xs leading-relaxed text-slate-300">
+              Esta área é exclusiva para administradores. Pesquise pelo <strong>nome completo</strong> ou pela <strong>matrícula</strong> do militar temporário (ativo ou desligado) para localizar o registro e efetuar a exclusão permanente do sistema.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <section className="glass-panel rounded-xl border">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            setBuscaAplicada(buscaInput.trim());
+          }}
+          className="flex flex-col gap-2.5 border-b border-white/[0.08] p-3.5 sm:flex-row sm:items-center sm:p-4"
+        >
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+            <Input
+              value={buscaInput}
+              onChange={(e) => setBuscaInput(e.target.value)}
+              placeholder="Pesquisar militar por nome ou matrícula..."
+              className="h-10 border-white/[0.10] bg-[#060B15]/75 pl-9 pr-9 text-slate-100"
+              data-testid="excluir-cadastros-search"
+            />
+            {buscaInput && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBuscaInput("");
+                  setBuscaAplicada("");
+                }}
+                aria-label="Limpar busca"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-white/[0.08] hover:text-white cursor-pointer"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+          <Button
+            type="submit"
+            className="h-10 shrink-0 bg-blue-600 px-4 text-white hover:bg-blue-700"
+            data-testid="excluir-cadastros-search-button"
+          >
+            <Search className="size-4" /> Pesquisar
+          </Button>
+        </form>
+
+        {!termoValido ? (
+          <div className="px-4 py-10 text-center text-sm text-slate-400">
+            Digite ao menos 2 caracteres do nome ou da matrícula para localizar um cadastro.
+          </div>
+        ) : resultado.isLoading ? (
+          <div className="flex items-center justify-center gap-2 px-4 py-10 text-sm text-slate-400">
+            <Loader2 className="size-4 animate-spin text-blue-400" />
+            <span>Buscando cadastros...</span>
+          </div>
+        ) : items.length === 0 ? (
+          <div className="px-4 py-10 text-center text-sm text-slate-400">
+            Nenhum militar encontrado para <span className="font-medium text-slate-200">"{buscaAplicada}"</span>.
+          </div>
+        ) : (
+          <>
+            <div className="border-b border-white/[0.06] px-4 py-2 text-xs text-slate-400">
+              {total === 1
+                ? "1 cadastro encontrado"
+                : total > items.length
+                  ? `Mostrando ${items.length} de ${total} cadastros encontrados — refine o termo para localizar mais rápido.`
+                  : `${total} cadastros encontrados`}
+            </div>
+            <div className="max-h-[520px] overflow-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="border-white/[0.08] hover:bg-transparent">
+                    <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Matrícula</TableHead>
+                    <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Nome completo</TableHead>
+                    <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Cargo</TableHead>
+                    <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Lotação</TableHead>
+                    <TableHead className="sticky top-0 bg-[#080E1B] text-[11px] uppercase text-slate-400">Situação</TableHead>
+                    <TableHead className="sticky top-0 bg-[#080E1B] text-right text-[11px] uppercase text-slate-400">Ação</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((m) => (
+                    <TableRow key={m.id} className="border-white/[0.06] hover:bg-white/[0.04]">
+                      <TableCell className="num py-2.5 text-[13px] text-blue-300">{m.matricula}</TableCell>
+                      <TableCell className="py-2.5">
+                        <Link
+                          to={`/temporarios/${m.id}`}
+                          className="font-medium text-slate-100 hover:text-blue-300"
+                        >
+                          {m.nome_completo}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="py-2.5 text-slate-300">{m.cargo_nome}</TableCell>
+                      <TableCell className="py-2.5 text-slate-300">{m.lotacao_nome}</TableCell>
+                      <TableCell className="py-2.5">
+                        <StatusBadge status={m.status} />
+                      </TableCell>
+                      <TableCell className="py-2.5 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => abrirConfirmacao(m)}
+                          className="h-8 border-red-500/35 bg-red-500/10 text-xs text-red-300 hover:border-red-500/55 hover:bg-red-500/20 hover:text-white"
+                          data-testid={`config-delete-militar-${m.matricula}`}
+                        >
+                          <Trash2 className="size-3.5" /> Excluir
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </section>
+
+      <Dialog
+        open={!!alvo}
+        onOpenChange={(open) => {
+          if (!open && !excluirMut.isPending) {
+            setAlvo(null);
+            setConfirmacaoMatricula("");
+          }
+        }}
+      >
+        <DialogContent className="glass-dialog border text-white sm:max-w-md" data-testid="config-delete-militar-dialog">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-bold text-red-400">Confirmar Exclusão Permanente</DialogTitle>
+            <DialogDescription className="text-slate-300">
+              Esta ação removerá definitivamente o cadastro de{" "}
+              <strong className="text-white">{alvo?.nome_completo}</strong> do banco de dados oficial do Firestore e não poderá ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+
+          {alvo && (
+            <div className="space-y-3 py-1">
+              <div className="rounded-lg border border-white/[0.08] bg-[#060B15]/80 p-3 text-xs space-y-1">
+                <p className="text-slate-400">
+                  Matrícula: <span className="num font-semibold text-blue-300">{alvo.matricula}</span>
+                </p>
+                <p className="text-slate-400">
+                  Cargo: <span className="text-slate-200">{alvo.cargo_nome}</span>
+                </p>
+                <p className="text-slate-400">
+                  Lotação: <span className="text-slate-200">{alvo.lotacao_nome}</span>
+                </p>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="confirmar-matricula-exclusao" className="text-xs text-slate-300">
+                  Para confirmar, digite a matrícula <span className="num font-bold text-white">{alvo.matricula}</span>:
+                </Label>
+                <Input
+                  id="confirmar-matricula-exclusao"
+                  value={confirmacaoMatricula}
+                  onChange={(e) => setConfirmacaoMatricula(e.target.value)}
+                  placeholder={alvo.matricula}
+                  autoComplete="off"
+                  className="num border-white/[0.12] bg-[#060B15]/80 text-white"
+                  data-testid="config-delete-militar-confirm-input"
+                />
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="mt-2 flex justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setAlvo(null);
+                setConfirmacaoMatricula("");
+              }}
+              disabled={excluirMut.isPending}
+              className="border-white/[0.12] bg-white/[0.05] text-slate-300 hover:bg-white/[0.10] hover:text-white"
+            >
+              Cancelar
+            </Button>
+            <Button
+              onClick={() => alvo && excluirMut.mutate(alvo)}
+              disabled={!matriculaConferida || excluirMut.isPending}
+              className="bg-red-600 text-white hover:bg-red-700 disabled:opacity-45"
+              data-testid="config-delete-militar-confirm-button"
+            >
+              {excluirMut.isPending ? "Excluindo..." : "Confirmar Exclusão"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 const ativoCol = { key: "ativo", label: "Ativo", render: (r: Row) => (r.ativo ? "Sim" : "Não") };
 
 export default function Configuracoes() {
@@ -237,7 +505,7 @@ export default function Configuracoes() {
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = searchParams.get("tab") || "geral";
   const baseTabs = ["geral", "categorias", "cargos", "lotacoes", "comandos-regionais", "editais", "motivos"];
-  const validTabs = admin ? [...baseTabs, "usuarios", "auditoria"] : baseTabs;
+  const validTabs = admin ? [...baseTabs, "usuarios", "auditoria", "excluir-cadastros"] : baseTabs;
   const currentTab = validTabs.includes(rawTab) ? rawTab : "geral";
 
   const usuarios = useQuery({
@@ -285,6 +553,7 @@ export default function Configuracoes() {
           <TabsTrigger value="motivos" className="shrink-0" data-testid="config-tab-motivos">Motivos</TabsTrigger>
           {admin && <TabsTrigger value="usuarios" className="shrink-0" data-testid="config-tab-usuarios">Usuários</TabsTrigger>}
           {admin && <TabsTrigger value="auditoria" className="shrink-0" data-testid="config-tab-auditoria">Auditoria</TabsTrigger>}
+          {admin && <TabsTrigger value="excluir-cadastros" className="shrink-0" data-testid="config-tab-excluir-cadastros">Exclusão de Cadastros</TabsTrigger>}
         </TabsList>
         <TabsContent value="geral" className="mt-4">
           <section className="glass-panel max-w-lg space-y-3 rounded-xl border p-5">
@@ -370,6 +639,11 @@ export default function Configuracoes() {
         {admin && (
           <TabsContent value="auditoria" className="mt-4" data-testid="auditoria-tab">
             <Auditoria />
+          </TabsContent>
+        )}
+        {admin && (
+          <TabsContent value="excluir-cadastros" className="mt-4">
+            <ExcluirCadastrosTab />
           </TabsContent>
         )}
       </Tabs>

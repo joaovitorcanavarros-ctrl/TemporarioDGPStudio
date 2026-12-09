@@ -130,7 +130,7 @@ function Kpi({
       data-testid={`kpi-${id}`}
       style={
         {
-          background: "#0B1220",
+          background: "rgba(0, 0, 0, 0.58)",
           borderColor: isHighlighted ? `${palette.hex}99` : "rgba(255, 255, 255, 0.08)",
           boxShadow: isHighlighted
             ? `0 0 0 1px ${palette.hex}44, 0 18px 38px -10px ${palette.hex}55, 0 16px 32px -12px rgba(0, 0, 0, 0.85)`
@@ -231,6 +231,7 @@ function ChartCard({
   action,
   className,
   glowRgb = "59, 130, 246",
+  surfaceBackground = "rgba(0, 0, 0, 0.58)",
   entryMode = "default",
   entryDelayMs = 0,
 }: {
@@ -241,6 +242,7 @@ function ChartCard({
   action?: ReactNode;
   className?: string;
   glowRgb?: string;
+  surfaceBackground?: string;
   entryMode?: "hidden" | "cascade" | "settled" | "default";
   entryDelayMs?: number;
 }) {
@@ -329,7 +331,7 @@ function ChartCard({
       onTouchEnd={() => setActive(false)}
       style={
         {
-          background: "#0B1220",
+          background: surfaceBackground,
           borderColor: active ? `rgba(${glowRgb}, 0.45)` : "rgba(255, 255, 255, 0.08)",
           boxShadow: active
             ? `0 0 0 1px rgba(${glowRgb}, 0.22), 0 18px 38px -12px rgba(${glowRgb}, 0.28), 0 16px 32px -12px rgba(0, 0, 0, 0.85)`
