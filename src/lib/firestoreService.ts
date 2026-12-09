@@ -2642,7 +2642,8 @@ export async function handleBackendRequest<T>(method: string, path: string, body
     if (lotacao_id) recs = recs.filter((m) => m.lotacao_id === lotacao_id);
     const edital_id = searchParams.get("edital_id");
     if (edital_id) recs = recs.filter((m) => m.edital_id === edital_id);
-    const status = searchParams.get("status");
+    const statusParam = searchParams.get("status");
+    const status = statusParam && statusParam !== "TODOS" ? statusParam : null;
     if (status && tipo !== "desligamentos") recs = recs.filter((m) => m.status === status);
 
     const ano = searchParams.get("ano");
@@ -2660,12 +2661,27 @@ export async function handleBackendRequest<T>(method: string, path: string, body
     let linhas: any[] = [];
 
     if (tipo === "efetivo-cargo") {
-      titulo = "Efetivo ativo por cargo";
-      descricao = "Militares ativos na data de referência, agrupados por cargo.";
       const refDate = data_fim || (ano ? `${ano}-12-31` : hoje);
-      const ativos = recs.filter((m) => ativoEm(m, refDate, hoje));
+      const filtrados =
+        status === "DESLIGADO"
+          ? recs.filter((m) => m.status === "DESLIGADO")
+          : statusParam === "TODOS"
+            ? recs
+            : recs.filter((m) => ativoEm(m, refDate, hoje));
+      titulo =
+        status === "DESLIGADO"
+          ? "Efetivo inativo por cargo"
+          : statusParam === "TODOS"
+            ? "Efetivo geral por cargo"
+            : "Efetivo ativo por cargo";
+      descricao =
+        status === "DESLIGADO"
+          ? "Militares inativos/desligados, agrupados por cargo."
+          : statusParam === "TODOS"
+            ? "Todos os militares cadastrados (ativos e inativos), agrupados por cargo."
+            : "Militares ativos na data de referência, agrupados por cargo.";
       const counts: Record<string, { categoria: string; cargo: string; total: number }> = {};
-      for (const m of ativos) {
+      for (const m of filtrados) {
         const k = `${m.categoria_nome}|${m.cargo_nome}`;
         if (!counts[k]) counts[k] = { categoria: m.categoria_nome, cargo: m.cargo_nome, total: 0 };
         counts[k].total += 1;
@@ -2673,17 +2689,32 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       colunas = [
         { key: "categoria", label: "Categoria" },
         { key: "cargo", label: "Cargo" },
-        { key: "total", label: "Ativos" },
+        { key: "total", label: status === "DESLIGADO" ? "Inativos" : statusParam === "TODOS" ? "Total" : "Ativos" },
       ];
       linhas = Object.values(counts).sort((a, b) => a.cargo.localeCompare(b.cargo));
-      linhas.push({ categoria: "TOTAL", cargo: "", total: ativos.length });
+      linhas.push({ categoria: "TOTAL", cargo: "", total: filtrados.length });
     } else if (tipo === "efetivo-ubm") {
-      titulo = "Efetivo ativo por UBM";
-      descricao = "Militares ativos na data de referência, agrupados por lotação.";
       const refDate = data_fim || (ano ? `${ano}-12-31` : hoje);
-      const ativos = recs.filter((m) => ativoEm(m, refDate, hoje));
+      const filtrados =
+        status === "DESLIGADO"
+          ? recs.filter((m) => m.status === "DESLIGADO")
+          : statusParam === "TODOS"
+            ? recs
+            : recs.filter((m) => ativoEm(m, refDate, hoje));
+      titulo =
+        status === "DESLIGADO"
+          ? "Efetivo inativo por UBM"
+          : statusParam === "TODOS"
+            ? "Efetivo geral por UBM"
+            : "Efetivo ativo por UBM";
+      descricao =
+        status === "DESLIGADO"
+          ? "Militares inativos/desligados, agrupados por lotação."
+          : statusParam === "TODOS"
+            ? "Todos os militares cadastrados (ativos e inativos), agrupados por lotação."
+            : "Militares ativos na data de referência, agrupados por lotação.";
       const counts: Record<string, number> = {};
-      for (const m of ativos) {
+      for (const m of filtrados) {
         counts[m.lotacao_nome] = (counts[m.lotacao_nome] || 0) + 1;
       }
       colunas = [
@@ -2693,7 +2724,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       linhas = Object.entries(counts)
         .map(([k, v]) => ({ lotacao: k, total: v }))
         .sort((a, b) => b.total - a.total);
-      linhas.push({ lotacao: "TOTAL", total: ativos.length });
+      linhas.push({ lotacao: "TOTAL", total: filtrados.length });
     } else if (tipo === "por-edital") {
       titulo = "Temporários por edital";
       descricao = "Registros que integraram o efetivo no período, por edital/processo seletivo.";
@@ -2722,11 +2753,17 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       linhas = Object.values(counts).sort((a, b) => a.edital.localeCompare(b.edital));
     } else if (tipo === "a-vencer") {
       titulo = "Contratos a vencer";
-      descricao = `Contratos ativos com vencimento dentro do prazo de alerta configurado (${alertaDias} dias).`;
+      descricao = `Contratos com vencimento dentro do prazo de alerta configurado (${alertaDias} dias).`;
       const vIni = data_inicio || (ano ? `${ano}-01-01` : null);
       const vFim = data_fim || (ano ? `${ano}-12-31` : null);
+      const includeNonActive = status === "DESLIGADO" || statusParam === "TODOS";
       linhas = recs
-        .filter((m) => m.status === "ATIVO" && m.alerta === "A_VENCER" && noPeriodo(m.data_vencimento_contrato, vIni, vFim))
+        .filter((m) => {
+          const matchesVenc = includeNonActive
+            ? m.dias_para_vencer >= 0 && m.dias_para_vencer <= alertaDias
+            : m.status === "ATIVO" && m.alerta === "A_VENCER";
+          return matchesVenc && noPeriodo(m.data_vencimento_contrato, vIni, vFim);
+        })
         .sort((a, b) => (a.data_vencimento_contrato || "").localeCompare(b.data_vencimento_contrato || ""));
       colunas = [
         { key: "matricula", label: "Matrícula" },
@@ -2736,14 +2773,21 @@ export async function handleBackendRequest<T>(method: string, path: string, body
         { key: "edital_nome", label: "Edital" },
         { key: "data_vencimento_contrato", label: "Vencimento" },
         { key: "dias_para_vencer", label: "Dias p/ vencer" },
+        ...(includeNonActive ? [{ key: "status", label: "Situação" }] : []),
       ];
     } else if (tipo === "vencidos") {
       titulo = "Contratos vencidos pendentes de conferência";
-      descricao = "Cadastros ativos cuja data final do vínculo já passou.";
+      descricao = "Cadastros cuja data final do vínculo já passou.";
       const vIni = data_inicio || (ano ? `${ano}-01-01` : null);
       const vFim = data_fim || (ano ? `${ano}-12-31` : null);
+      const includeNonActive = status === "DESLIGADO" || statusParam === "TODOS";
       linhas = recs
-        .filter((m) => m.status === "ATIVO" && m.alerta === "VENCIDO" && noPeriodo(m.data_vencimento_contrato, vIni, vFim))
+        .filter((m) => {
+          const matchesVenc = includeNonActive
+            ? m.dias_para_vencer < 0
+            : m.status === "ATIVO" && m.alerta === "VENCIDO";
+          return matchesVenc && noPeriodo(m.data_vencimento_contrato, vIni, vFim);
+        })
         .sort((a, b) => (a.data_vencimento_contrato || "").localeCompare(b.data_vencimento_contrato || ""));
       colunas = [
         { key: "matricula", label: "Matrícula" },
@@ -2753,6 +2797,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
         { key: "edital_nome", label: "Edital" },
         { key: "data_vencimento_contrato", label: "Vencimento" },
         { key: "dias_para_vencer", label: "Dias p/ vencer" },
+        ...(includeNonActive ? [{ key: "status", label: "Situação" }] : []),
       ];
     } else if (tipo === "inclusoes") {
       titulo = "Inclusões por período";
@@ -2772,14 +2817,19 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       ];
     } else if (tipo === "renovacoes") {
       titulo = "Renovação de contratos";
-      descricao = "Militares ativos com renovação de contrato de prestação de serviço militar no período selecionado.";
+      descricao =
+        status === "DESLIGADO"
+          ? "Militares inativos/desligados com renovação de contrato no período selecionado."
+          : statusParam === "TODOS"
+            ? "Todos os militares (ativos e inativos) com renovação de contrato no período selecionado."
+            : "Militares ativos com renovação de contrato de prestação de serviço militar no período selecionado.";
       const rIni = data_inicio || (ano ? `${ano}-01-01` : null);
       const rFim = data_fim || (ano ? `${ano}-12-31` : null);
 
       const todasRenovacoes: any[] = [];
 
       for (const m of recs) {
-        if (m.status !== "ATIVO") continue;
+        if (!statusParam && m.status !== "ATIVO") continue;
         const info = getInfoContrato(m);
         if (!info.renovado || info.qtdRenovacoes <= 0) continue;
 
@@ -3232,8 +3282,10 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       const catObj = state.categorias.find((c) => c.codigo === categoria);
       if (catObj) filtrosDescParts.push(`Categoria: ${catObj.nome}`);
     }
-    if (status && tipo !== "desligamentos" && tipo !== "inclusoes") {
-      filtrosDescParts.push(`Situação: ${status === "ATIVO" ? "Ativos" : status === "DESLIGADO" ? "Desligados" : status}`);
+    if (status && tipo !== "desligamentos") {
+      filtrosDescParts.push(`Situação: ${status === "ATIVO" ? "Ativos" : status === "DESLIGADO" ? "Inativos" : status}`);
+    } else if (statusParam === "TODOS" && tipo !== "desligamentos") {
+      filtrosDescParts.push("Situação: Todos");
     }
 
     const filtrosFormatados = filtrosDescParts.length > 0 ? filtrosDescParts.join(" · ") : "Todos os registros (sem filtros)";

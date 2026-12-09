@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import FieldSelect from "@/components/FieldSelect";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiGet } from "@/lib/api";
 import { downloadText, exportFile, fmtDate, qs, sanitizeSpreadsheetValue, toCsv } from "@/lib/format";
 import { gerarPdfRelatorio } from "@/lib/pdfRelatorio";
@@ -38,8 +39,21 @@ const fmtCell = (v: string | number | null) => {
   return String(v);
 };
 
+type StatusFiltro = "ATIVO" | "DESLIGADO" | "TODOS";
+
+const DEFAULT_STATUS_BY_TIPO: Record<string, StatusFiltro> = {
+  "efetivo-cargo": "ATIVO",
+  "efetivo-ubm": "ATIVO",
+  "por-edital": "TODOS",
+  renovacoes: "ATIVO",
+  inclusoes: "TODOS",
+  "a-vencer": "ATIVO",
+  vencidos: "ATIVO",
+};
+
 export default function Relatorios() {
   const [tipo, setTipo] = useState("efetivo-cargo");
+  const [statusFiltro, setStatusFiltro] = useState<StatusFiltro>("ATIVO");
   const [matricula, setMatricula] = useState("");
   const [mesAno, setMesAno] = useState("");
   const [dataInicio, setDataInicio] = useState("");
@@ -47,6 +61,12 @@ export default function Relatorios() {
   const [showDropdown, setShowDropdown] = useState(false);
   const [gerandoPdf, setGerandoPdf] = useState(false);
 
+  const handleTipoChange = (nextTipo: string) => {
+    setTipo(nextTipo);
+    setStatusFiltro(DEFAULT_STATUS_BY_TIPO[nextTipo] ?? "ATIVO");
+  };
+
+  const supportsStatusFilter = tipo !== "desligamentos" && tipo !== "historico";
   const cleanMatricula = matricula.trim();
   const params: Record<string, string | undefined> = {};
   if (tipo === "historico") {
@@ -56,9 +76,11 @@ export default function Relatorios() {
       params.mes_ano = mesAno;
       params.ano = mesAno.slice(0, 4);
     }
+    params.status = statusFiltro;
   } else {
     if (dataInicio) params.data_inicio = dataInicio;
     if (dataFim) params.data_fim = dataFim;
+    if (supportsStatusFilter) params.status = statusFiltro;
   }
   const enabled = tipo !== "historico" || cleanMatricula.length >= 2;
   const q = useQuery({
@@ -110,14 +132,14 @@ export default function Relatorios() {
           <FieldSelect
             testId="report-type-mobile"
             value={tipo}
-            onChange={(v) => v && setTipo(v)}
+            onChange={(v) => v && handleTipoChange(v)}
             options={TIPOS.map((t) => ({ value: t.id, label: t.label }))}
           />
         </div>
 
         <nav className="glass-bar hidden space-y-1 rounded-xl border p-2 lg:block" data-testid="report-types">
           {TIPOS.map((t) => (
-            <button key={t.id} onClick={() => setTipo(t.id)} data-testid={`report-type-${t.id}`}
+            <button key={t.id} onClick={() => handleTipoChange(t.id)} data-testid={`report-type-${t.id}`}
               className={cn("flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors",
                 tipo === t.id ? "bg-blue-600/20 text-white" : "text-slate-400 hover:bg-white/[0.06] hover:text-slate-100")}>
               <FileText className="size-4 shrink-0" /> {t.label}
@@ -212,6 +234,27 @@ export default function Relatorios() {
               </button>
             </div>
           </div>
+
+          {supportsStatusFilter && (
+            <div className="border-b border-white/[0.08] bg-[#060B15]/55 px-4 py-3" data-testid="report-status-filter">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                  Situação do militar
+                </span>
+                <Tabs
+                  value={statusFiltro}
+                  onValueChange={(v) => setStatusFiltro(String(v) as StatusFiltro)}
+                  className="w-full sm:w-auto"
+                >
+                  <TabsList className="grid h-9 w-full grid-cols-3 sm:inline-flex sm:h-8 sm:w-fit">
+                    <TabsTrigger value="ATIVO" data-testid="report-status-ativo">Ativo</TabsTrigger>
+                    <TabsTrigger value="DESLIGADO" data-testid="report-status-inativo">Inativo</TabsTrigger>
+                    <TabsTrigger value="TODOS" data-testid="report-status-todos">Todos</TabsTrigger>
+                  </TabsList>
+                </Tabs>
+              </div>
+            </div>
+          )}
 
           {tipo === "renovacoes" && (
             <div className="border-b border-white/[0.08] bg-[#060B15]/55 p-4" data-testid="report-renovacoes-filter">
@@ -445,11 +488,11 @@ export default function Relatorios() {
             </div>
           )}
 
-          <div className="max-h-[620px] overflow-auto">
-            <Table>
+          <div className="report-table-scroll max-h-[min(560px,calc(100vh-300px))] overflow-y-auto">
+            <table data-slot="table" className="w-full min-w-max caption-bottom text-sm">
               <TableHeader>
                 <TableRow className="border-white/[0.08] hover:bg-transparent">
-                  {(r?.colunas ?? []).map((c) => <TableHead key={c.key} className="sticky top-0 bg-[#080E1B] text-[11px] uppercase tracking-wider text-slate-400">{c.label}</TableHead>)}
+                  {(r?.colunas ?? []).map((c) => <TableHead key={c.key} className="sticky top-0 z-10 bg-[#080E1B] text-[11px] uppercase tracking-wider text-slate-400">{c.label}</TableHead>)}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -476,7 +519,7 @@ export default function Relatorios() {
                 {r && r.linhas.length === 0 && <TableRow><TableCell className="py-10 text-center text-slate-500" colSpan={r.colunas.length || 1}>Nenhum registro para os filtros selecionados.</TableCell></TableRow>}
                 {!r && <TableRow><TableCell className="py-10 text-center text-slate-500" colSpan={5}>{q.isLoading ? "Gerando relatório..." : tipo === "historico" ? "Informe a matrícula." : "Relatório indisponível."}</TableCell></TableRow>}
               </TableBody>
-            </Table>
+            </table>
           </div>
         </section>
       </div>

@@ -322,6 +322,33 @@
     display: none;
 }
 
+/* Barra de rolagem horizontal sempre visível em tabelas de relatórios */
+.report-table-scroll {
+    overflow-x: scroll;
+    scrollbar-gutter: stable;
+    scrollbar-width: auto;
+    scrollbar-color: rgba(148, 163, 184, 0.58) rgba(8, 14, 27, 0.94);
+}
+.report-table-scroll::-webkit-scrollbar {
+    width: 10px;
+    height: 12px;
+}
+.report-table-scroll::-webkit-scrollbar-track {
+    background: rgba(8, 14, 27, 0.94);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.report-table-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.54);
+    border-radius: 9999px;
+    border: 2px solid rgba(8, 14, 27, 0.94);
+}
+.report-table-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(148, 163, 184, 0.82);
+}
+.report-table-scroll::-webkit-scrollbar-corner {
+    background: rgba(8, 14, 27, 0.94);
+}
+
 /* ShinyButton (.shiny-cta) — obsidian black interior, orbiting blue/white perimeter beam & full-rectangle hover glow */
 @layer components {
     .shiny-cta {
