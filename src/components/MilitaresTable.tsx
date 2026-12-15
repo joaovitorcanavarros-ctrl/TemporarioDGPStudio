@@ -7,7 +7,7 @@ import FieldSelect from "@/components/FieldSelect";
 import { DesligamentoDialog, QuickEditDialog, ReativarDialog } from "@/components/MilitarDialogs";
 import { AlertaBadge, StatusBadge } from "@/components/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiGet } from "@/lib/api";
 import { exportFile, fmtDate, fmtDateTime, fmtNum, qs, sanitizeSpreadsheetValue, toCsv } from "@/lib/format";
 import { isAdmin, podeEditar, useMe } from "@/lib/hooks";
@@ -472,16 +472,23 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
         )}
       </div>
 
-      {/* Tabela completa em Desktop/Tablet (md+) */}
-      <div className="hidden md:block">
-        <Table>
+      {/* Tabela completa em Desktop/Tablet (md+) com barra de rolagem horizontal sempre visível */}
+      <div
+        className={cn(
+          "report-table-scroll hidden overflow-y-auto md:block",
+          compact
+            ? "max-h-[clamp(300px,calc(100vh-260px),560px)]"
+            : "max-h-[clamp(320px,calc(100vh-300px),600px)]"
+        )}
+      >
+        <table data-slot="table" className="w-full min-w-[1080px] caption-bottom text-sm">
           <TableHeader>
             <TableRow className="border-white/[0.08] hover:bg-transparent">
               {cols.map((c) => (
                 <TableHead
                   key={c.key}
                   className={cn(
-                    "bg-[#060B15]/75 px-2.5 text-[10.5px] uppercase tracking-wider text-slate-400",
+                    "sticky top-0 z-10 bg-[#080E1B] px-2.5 text-[10.5px] uppercase tracking-wider text-slate-400",
                     compact && "px-2",
                     c.className
                   )}
@@ -491,7 +498,7 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
                   </button>
                 </TableHead>
               ))}
-              <TableHead className={cn("bg-[#060B15]/75 px-2.5 text-right text-[10.5px] uppercase tracking-wider text-slate-400", compact && "px-2", hasReativarCol ? "w-[180px]" : "w-[96px]")}>Ações</TableHead>
+              <TableHead className={cn("sticky top-0 z-10 bg-[#080E1B] px-2.5 text-right text-[10.5px] uppercase tracking-wider text-slate-400", compact && "px-2", hasReativarCol ? "w-[180px]" : "w-[96px]")}>Ações</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -593,7 +600,7 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
               <TableRow><TableCell colSpan={cols.length + 1} className="py-12 text-center text-slate-500">Carregando...</TableCell></TableRow>
             )}
           </TableBody>
-        </Table>
+        </table>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] px-3.5 py-3 text-xs sm:px-4 sm:text-sm text-slate-400">

@@ -140,7 +140,7 @@ export default function AppShell() {
             collapsed ? "lg:pl-[104px]" : "lg:pl-[312px]"
           )}
         >
-          <header className="sticky top-0 z-20 mx-auto max-w-[1800px] px-3 pt-2 pb-1 sm:px-6 sm:pt-3 lg:px-6">
+          <header className="relative z-20 mx-auto max-w-[1800px] px-3 pt-2 pb-1 sm:px-6 sm:pt-3 lg:px-6">
             <motion.div
               initial={false}
               animate={
