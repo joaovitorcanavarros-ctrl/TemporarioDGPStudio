@@ -1582,6 +1582,9 @@ export async function handleBackendRequest<T>(method: string, path: string, body
     const ano = searchParams.get("ano");
     const data_inicio = searchParams.get("data_inicio");
     const data_fim = searchParams.get("data_fim");
+    const rawTipoData = searchParams.get("tipo_data");
+    const tipo_data: "inclusao" | "vencimento" | "desligamento" =
+      rawTipoData === "vencimento" || rawTipoData === "desligamento" ? rawTipoData : "inclusao";
 
     let ini = data_inicio;
     let fim = data_fim;
@@ -1589,6 +1592,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       ini = `${ano}-01-01`;
       fim = `${ano}-12-31`;
     }
+    const hasPeriod = Boolean(ini || fim);
     const ref = fim && fim < hoje ? fim : hoje;
 
     let records = state.militares.map((m) => enrichMilitar(m, hoje, alertaDias));
@@ -1598,19 +1602,44 @@ export async function handleBackendRequest<T>(method: string, path: string, body
     if (edital_id) records = records.filter((m) => m.edital_id === edital_id);
     if (status) records = records.filter((m) => m.status === status);
 
-    const ativosRef = records.filter((m) => ativoEm(m, ref, hoje));
-    const ativosHoje = records.filter((m) => m.status === "ATIVO");
-    const desligPeriodo = records.filter((m) => m.status === "DESLIGADO" && noPeriodo(m.data_desligamento, ini, fim));
-    const inclusoesPeriodo = records.filter((m) => noPeriodo(m.data_inclusao, ini, fim));
+    const recordsNoPeriodo = hasPeriod
+      ? records.filter((m) => {
+          if (tipo_data === "vencimento") {
+            return noPeriodo(m.data_vencimento_contrato, ini, fim);
+          }
+          if (tipo_data === "desligamento") {
+            return m.status === "DESLIGADO" && noPeriodo(m.data_desligamento, ini, fim);
+          }
+          return noPeriodo(m.data_inclusao, ini, fim);
+        })
+      : records;
+
+    const isDesligadosView = status === "DESLIGADO" || (hasPeriod && tipo_data === "desligamento");
+
+    const ativosRef = hasPeriod
+      ? tipo_data === "desligamento"
+        ? []
+        : recordsNoPeriodo.filter((m) => m.status === "ATIVO")
+      : records.filter((m) => m.status === "ATIVO");
+
+    const ativosHoje = ativosRef;
+    const desligPeriodo = hasPeriod
+      ? recordsNoPeriodo.filter((m) => m.status === "DESLIGADO")
+      : records.filter((m) => m.status === "DESLIGADO");
+    const inclusoesPeriodo = hasPeriod
+      ? recordsNoPeriodo
+      : records.filter((m) => noPeriodo(m.data_inclusao, ini, fim));
+
+    const breakdownBase = isDesligadosView ? desligPeriodo : ativosRef;
 
     const porCat: Record<string, number> = {};
     for (const c of state.categorias) porCat[c.codigo] = 0;
-    for (const m of ativosRef) {
+    for (const m of breakdownBase) {
       porCat[m.categoria] = (porCat[m.categoria] || 0) + 1;
     }
 
     const ubmCount: Record<string, { nome: string; total: number }> = {};
-    for (const m of ativosRef) {
+    for (const m of breakdownBase) {
       if (!ubmCount[m.lotacao_id]) {
         ubmCount[m.lotacao_id] = { nome: m.lotacao_nome, total: 0 };
       }
@@ -1621,7 +1650,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       .sort((a, b) => b.total - a.total);
 
     const editalCount: Record<string, { nome: string; total: number }> = {};
-    for (const m of ativosRef) {
+    for (const m of breakdownBase) {
       if (!editalCount[m.edital_id]) {
         editalCount[m.edital_id] = { nome: m.edital_nome, total: 0 };
       }
@@ -1649,9 +1678,10 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       return { faixa: label, min, max, total: tot };
     });
 
-    const anosInclusao = records.map((m) => parseInt((m.data_inclusao || "").slice(0, 4), 10)).filter((y) => !isNaN(y) && y > 1900);
+    const anosInclusao = recordsNoPeriodo.map((m) => parseInt((m.data_inclusao || "").slice(0, 4), 10)).filter((y) => !isNaN(y) && y > 1900);
     const minAno = anosInclusao.length ? Math.min(...anosInclusao) : 2022;
-    const refAno = parseInt(ref.slice(0, 4), 10);
+    const maxAnoInclusao = anosInclusao.length ? Math.max(...anosInclusao) : parseInt(ref.slice(0, 4), 10);
+    const refAno = Math.max(parseInt(ref.slice(0, 4), 10), maxAnoInclusao);
     const efetivoCargoAno: ChartRow[] = [];
     for (let a = minAno; a <= refAno; a++) {
       const aStr = String(a);
@@ -1662,11 +1692,10 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       const row: ChartRow = { ano: aStr, data: d };
       let tot = 0;
       for (const cat of state.categorias) {
-        const c = records.filter(
+        const c = recordsNoPeriodo.filter(
           (m) =>
             m.categoria === cat.codigo &&
-            (m.data_inclusao || "").slice(0, 4) === aStr &&
-            noPeriodo(m.data_inclusao, ini, fim)
+            (m.data_inclusao || "").slice(0, 4) === aStr
         ).length;
         row[cat.codigo] = c;
         tot += c;
@@ -1786,7 +1815,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       por_categoria: porCat,
       a_vencer: ativosHoje.filter((m) => m.alerta === "A_VENCER").length,
       vencidos: ativosHoje.filter((m) => m.alerta === "VENCIDO").length,
-      sub_judice: ativosRef.filter((m) => m.sub_judice).length,
+      sub_judice: breakdownBase.filter((m) => m.sub_judice).length,
     };
 
     const dashboardRes: Dashboard = {
@@ -1953,16 +1982,39 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       });
     }
 
+    const venc_ini = searchParams.get("venc_ini");
+    const venc_fim = searchParams.get("venc_fim");
+    if (venc_ini) {
+      list = list.filter((m) => {
+        const dt = (m.data_vencimento_contrato || "").slice(0, 10);
+        return Boolean(dt && dt >= venc_ini);
+      });
+    }
+    if (venc_fim) {
+      list = list.filter((m) => {
+        const dt = (m.data_vencimento_contrato || "").slice(0, 10);
+        return Boolean(dt && dt <= venc_fim);
+      });
+    }
+
     const ano = searchParams.get("ano");
     const data_inicio = searchParams.get("data_inicio");
     const data_fim = searchParams.get("data_fim");
+    const rawTipoDataMil = searchParams.get("tipo_data");
     const deslig_ini = searchParams.get("deslig_ini");
     const deslig_fim = searchParams.get("deslig_fim");
     const sem_data_desligamento = searchParams.get("sem_data_desligamento") === "true";
 
     const isDesligado = status === "DESLIGADO";
-    const eff_deslig_ini = deslig_ini || (isDesligado ? data_inicio : null);
-    const eff_deslig_fim = deslig_fim || (isDesligado ? data_fim : null);
+    const effTipoData: "inclusao" | "vencimento" | "desligamento" =
+      rawTipoDataMil === "vencimento" || rawTipoDataMil === "desligamento" || rawTipoDataMil === "inclusao"
+        ? rawTipoDataMil
+        : isDesligado
+          ? "desligamento"
+          : "inclusao";
+
+    const eff_deslig_ini = deslig_ini || (effTipoData === "desligamento" ? data_inicio : null);
+    const eff_deslig_fim = deslig_fim || (effTipoData === "desligamento" ? data_fim : null);
 
     if (sem_data_desligamento) {
       list = list.filter((m) => !m.data_desligamento);
@@ -1982,8 +2034,12 @@ export async function handleBackendRequest<T>(method: string, path: string, body
 
     if (ano) {
       list = list.filter((m) => {
-        if (isDesligado) {
+        if (isDesligado || effTipoData === "desligamento") {
           const dt = (m.data_desligamento || "").slice(0, 10);
+          return dt.startsWith(ano);
+        }
+        if (effTipoData === "vencimento") {
+          const dt = (m.data_vencimento_contrato || "").slice(0, 10);
           return dt.startsWith(ano);
         }
         const incAno = m.data_inclusao ? m.data_inclusao.slice(0, 4) : "";
@@ -1993,7 +2049,20 @@ export async function handleBackendRequest<T>(method: string, path: string, body
           m.data_inclusao <= `${ano}-12-31` && (!m.data_desligamento || m.data_desligamento >= `${ano}-01-01`);
         return incAno === ano || editalAno === ano || activeInYear;
       });
-    } else if (!isDesligado) {
+    } else if (effTipoData === "vencimento") {
+      if (data_inicio) {
+        list = list.filter((m) => {
+          const dt = (m.data_vencimento_contrato || "").slice(0, 10);
+          return Boolean(dt && dt >= data_inicio);
+        });
+      }
+      if (data_fim) {
+        list = list.filter((m) => {
+          const dt = (m.data_vencimento_contrato || "").slice(0, 10);
+          return Boolean(dt && dt <= data_fim);
+        });
+      }
+    } else if (effTipoData === "inclusao") {
       if (data_inicio) {
         list = list.filter((m) => {
           const dt = (m.data_inclusao || "").slice(0, 10);

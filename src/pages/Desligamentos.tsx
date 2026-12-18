@@ -90,7 +90,7 @@ export default function Desligamentos() {
         <h2 className="font-heading text-xl font-extrabold text-white sm:text-2xl md:text-3xl" data-testid="page-title">Desligamentos e Histórico</h2>
         <p className="mt-1 text-xs sm:text-sm text-slate-400">Registros desligados permanecem na base para consulta, relatórios e auditoria. O período filtra pela data efetiva do desligamento.</p>
       </div>
-      <FiltersBar hideStatus />
+      <FiltersBar hideStatus contextParams={{ status: "DESLIGADO", lockTipoData: "desligamento" }} />
       <MilitaresTable variant="desligados" params={{ ...baseParams(filters), status: "DESLIGADO", deslig_ini: ini, deslig_fim: fim }} testId="desligados-table" />
       <section className="glass-panel rounded-xl border p-4 sm:p-5" data-testid="eventos-recentes">
         <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2">

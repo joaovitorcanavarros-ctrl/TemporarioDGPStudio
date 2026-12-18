@@ -40,7 +40,13 @@ export function baseParams(f: GlobalFilters) {
   return { cargo_id: f.cargo_id, lotacao_id: f.lotacao_id, edital_id: f.edital_id, status: f.status };
 }
 export function filterParams(f: GlobalFilters) {
-  return { ...baseParams(f), ano: f.ano, data_inicio: f.data_inicio, data_fim: f.data_fim };
+  return {
+    ...baseParams(f),
+    ano: f.ano,
+    tipo_data: f.data_inicio || f.data_fim || f.ano ? f.tipo_data : undefined,
+    data_inicio: f.data_inicio,
+    data_fim: f.data_fim,
+  };
 }
 
 type KpiTone = "green" | "red" | "blue" | "amber" | "sky" | "cyan" | "purple" | "rose";
@@ -1855,7 +1861,35 @@ export default function Dashboard() {
         : d?.periodo_fim
           ? `até ${fmtDate(d.periodo_fim)}`
           : "todo o período";
-  const deslParams = { ...base, deslig_ini: d?.periodo_inicio, deslig_fim: d?.periodo_fim, status: "DESLIGADO" };
+  const hasPeriod = Boolean(d?.periodo_inicio || d?.periodo_fim);
+  const tipoData = filters.tipo_data || "inclusao";
+  const tipoDataNome =
+    tipoData === "vencimento"
+      ? "Vencimento de contrato"
+      : tipoData === "desligamento"
+        ? "Data de desligamento"
+        : "Data de inclusão";
+  const tipoDataCurto =
+    tipoData === "vencimento"
+      ? "Vencimento"
+      : tipoData === "desligamento"
+        ? "Desligamento"
+        : "Inclusão";
+  const isDesligadosView = filters.status === "DESLIGADO" || (hasPeriod && tipoData === "desligamento");
+
+  const periodDrillParams: Record<string, string | undefined> = hasPeriod
+    ? tipoData === "vencimento"
+      ? { venc_ini: d?.periodo_inicio ?? undefined, venc_fim: d?.periodo_fim ?? undefined }
+      : tipoData === "desligamento"
+        ? { deslig_ini: d?.periodo_inicio ?? undefined, deslig_fim: d?.periodo_fim ?? undefined }
+        : { inclusao_ini: d?.periodo_inicio ?? undefined, inclusao_fim: d?.periodo_fim ?? undefined }
+    : {};
+
+  const drillSubtitle = hasPeriod
+    ? `Filtro aplicado: ${tipoDataNome} (${periodoTxt}) · Utilize CSV ou Excel abaixo para baixar esta relação.`
+    : "Registros correspondentes ao item selecionado no painel. Utilize CSV ou Excel abaixo para baixar.";
+
+  const deslParams = { ...base, ...periodDrillParams, status: "DESLIGADO" };
   const cats = d?.categorias ?? [];
   const motivoNome = (k: string) => d?.motivos.find((m) => m.chave === k)?.nome ?? "Não informado";
   const motivoKeys = Array.from(
@@ -1906,7 +1940,17 @@ export default function Dashboard() {
           <p className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.2em] text-blue-400">Visão geral</p>
           <h2 className="font-heading text-xl font-extrabold text-white sm:text-2xl md:text-3xl">Painel do efetivo temporário</h2>
           <p className="mt-1 text-xs sm:text-sm leading-relaxed text-slate-400" data-testid="dashboard-criteria">
-            Efetivo em <span className="num text-slate-200">{fmtDate(ref)}</span> · Movimentações: {periodoTxt} · Alerta: {d?.alerta_dias ?? "—"} dias
+            {hasPeriod ? (
+              <>
+                Filtro de período:{" "}
+                <span className="font-semibold text-blue-300">{tipoDataNome}</span>{" "}
+                (<span className="num text-slate-200">{periodoTxt}</span>) · Alerta: {d?.alerta_dias ?? "—"} dias
+              </>
+            ) : (
+              <>
+                Efetivo em <span className="num text-slate-200">{fmtDate(ref)}</span> · Movimentações: {periodoTxt} · Alerta: {d?.alerta_dias ?? "—"} dias
+              </>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -1937,51 +1981,104 @@ export default function Dashboard() {
 
       <div className="space-y-2.5 sm:space-y-3">
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
-          <Kpi id="ativos" label="Temporários ativos" value={v(d?.kpis.ativos)} icon={UserCheck} tone="green" sub={`Efetivo em ${fmtDate(ref)}`}
+          <Kpi id="ativos" label="Temporários ativos" value={v(d?.kpis.ativos)} icon={UserCheck} tone="green"
+            sub={hasPeriod ? (tipoData === "desligamento" ? "Filtro por desligamento" : `${tipoDataCurto} · ${periodoTxt}`) : `Efetivo em ${fmtDate(ref)}`}
             className="col-span-2 md:col-span-1"
             entryMode={entryMode} entryDelayMs={205}
             isHighlighted={hoveredKpi === "ativos"} isDimmed={hoveredKpi !== null && hoveredKpi !== "ativos"}
             onHoverChange={(h) => setHoveredKpi(h ? "ativos" : null)}
-            onClick={() => setDrill({ title: "Temporários ativos", params: { ...base, status: "ATIVO", ativo_em: ref } })} />
-          <Kpi id="desligamentos" label="Distratos / desligamentos" value={v(d?.kpis.desligamentos_periodo)} icon={UserMinus} tone="red" sub={periodoTxt}
+            onClick={() => setDrill({
+              title: hasPeriod ? `Temporários ativos — ${tipoDataCurto}` : "Temporários ativos",
+              subtitle: drillSubtitle,
+              params: { ...base, status: "ATIVO", ...periodDrillParams },
+            })} />
+          <Kpi id="desligamentos" label="Distratos / desligamentos" value={v(d?.kpis.desligamentos_periodo)} icon={UserMinus} tone="red"
+            sub={hasPeriod ? `${tipoDataCurto} · ${periodoTxt}` : periodoTxt}
             entryMode={entryMode} entryDelayMs={240}
             isHighlighted={hoveredKpi === "desligamentos"} isDimmed={hoveredKpi !== null && hoveredKpi !== "desligamentos"}
             onHoverChange={(h) => setHoveredKpi(h ? "desligamentos" : null)}
-            onClick={() => setDrill({ title: "Desligamentos no período", params: { ...deslParams, status: "DESLIGADO" }, variant: "desligados" })} />
-          <Kpi id="top-ubm" label="UBM DE MAIOR EFETIVO" value={d ? fmtNum(d.kpis.top_ubm_total) : "—"} icon={Building2} tone="blue" sub={d?.kpis.top_ubm_nome ?? "—"}
+            onClick={() => setDrill({
+              title: hasPeriod ? `Desligamentos — ${tipoDataCurto}` : "Desligamentos no período",
+              subtitle: drillSubtitle,
+              params: { ...deslParams, status: "DESLIGADO" },
+              variant: "desligados",
+            })} />
+          <Kpi id="top-ubm" label="UBM DE MAIOR EFETIVO" value={d ? fmtNum(d.kpis.top_ubm_total) : "—"} icon={Building2} tone="blue"
+            sub={d?.kpis.top_ubm_nome ? (hasPeriod ? `${d.kpis.top_ubm_nome} · ${tipoDataCurto}` : d.kpis.top_ubm_nome) : "—"}
             entryMode={entryMode} entryDelayMs={275}
             isHighlighted={hoveredKpi === "top-ubm"} isDimmed={hoveredKpi !== null && hoveredKpi !== "top-ubm"}
             onHoverChange={(h) => setHoveredKpi(h ? "top-ubm" : null)}
-            onClick={() => d?.kpis.top_ubm_id && setDrill({ title: d.kpis.top_ubm_nome ?? "UBM", params: { ...base, status: "ATIVO", lotacao_id: d.kpis.top_ubm_id, ativo_em: ref } })} />
-          <Kpi id="contratos-a-vencer" label="Contratos a vencer" value={v(d?.kpis.a_vencer)} icon={Clock} tone="amber" sub={`Próximos ${d?.alerta_dias ?? "—"} dias`}
+            onClick={() => d?.kpis.top_ubm_id && setDrill({
+              title: `${d.kpis.top_ubm_nome ?? "UBM"} — ${isDesligadosView ? "desligados" : "ativos"}`,
+              subtitle: drillSubtitle,
+              params: {
+                ...base,
+                status: isDesligadosView ? "DESLIGADO" : "ATIVO",
+                lotacao_id: d.kpis.top_ubm_id,
+                ...periodDrillParams,
+              },
+              variant: isDesligadosView ? "desligados" : "geral",
+            })} />
+          <Kpi id="contratos-a-vencer" label="Contratos a vencer" value={v(d?.kpis.a_vencer)} icon={Clock} tone="amber"
+            sub={hasPeriod ? `Próximos ${d?.alerta_dias ?? "—"}d · ${tipoDataCurto}` : `Próximos ${d?.alerta_dias ?? "—"} dias`}
             entryMode={entryMode} entryDelayMs={310}
             isHighlighted={hoveredKpi === "contratos-a-vencer"} isDimmed={hoveredKpi !== null && hoveredKpi !== "contratos-a-vencer"}
             onHoverChange={(h) => setHoveredKpi(h ? "contratos-a-vencer" : null)}
-            onClick={() => setDrill({ title: "Contratos a vencer", params: { ...base, status: "ATIVO", venc: "a_vencer" } })} />
-          <Kpi id="sub-judice" label="Militares sub judice" value={v(d?.kpis.sub_judice)} icon={Scale} tone="amber" sub={`Ativos em ${fmtDate(ref)}`}
+            onClick={() => setDrill({
+              title: "Contratos a vencer",
+              subtitle: drillSubtitle,
+              params: { ...base, status: "ATIVO", venc: "a_vencer", ...periodDrillParams },
+            })} />
+          <Kpi id="sub-judice" label="Militares sub judice" value={v(d?.kpis.sub_judice)} icon={Scale} tone="amber"
+            sub={hasPeriod ? `${tipoDataCurto} · ${periodoTxt}` : isDesligadosView ? "Desligados sub judice" : `Ativos em ${fmtDate(ref)}`}
             entryMode={entryMode} entryDelayMs={345}
             isHighlighted={hoveredKpi === "sub-judice"} isDimmed={hoveredKpi !== null && hoveredKpi !== "sub-judice"}
             onHoverChange={(h) => setHoveredKpi(h ? "sub-judice" : null)}
-            onClick={() => setDrill({ title: "Militares sub judice", params: { ...base, status: "ATIVO", sub_judice: "true", ativo_em: ref } })} />
+            onClick={() => setDrill({
+              title: "Militares sub judice",
+              subtitle: drillSubtitle,
+              params: {
+                ...base,
+                status: isDesligadosView ? "DESLIGADO" : "ATIVO",
+                sub_judice: "true",
+                ...periodDrillParams,
+              },
+              variant: isDesligadosView ? "desligados" : "geral",
+            })} />
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
           {visibleCats.map((c, idx) => {
             const catId = c.chave.toLowerCase().replace(/_/g, "-");
             const isOddLast = visibleCats.length % 2 === 1 && idx === visibleCats.length - 1;
+            const catSub = hasPeriod
+              ? `${isDesligadosView ? "Desligados" : tipoDataCurto} · ${periodoTxt}`
+              : isDesligadosView
+                ? "Desligados no cargo"
+                : "Ativos no cargo";
             return (
-              <Kpi key={c.chave} id={catId} label={c.nome} value={fmtNum(c.total)} icon={CAT_ICON[c.chave] ?? Briefcase} tone={CAT_TONE[c.chave] ?? "sky"} sub="Ativos no cargo"
+              <Kpi key={c.chave} id={catId} label={c.nome} value={fmtNum(c.total)} icon={CAT_ICON[c.chave] ?? Briefcase} tone={CAT_TONE[c.chave] ?? "sky"} sub={catSub}
                 className={isOddLast ? "col-span-2 md:col-span-1" : undefined}
                 entryMode={entryMode} entryDelayMs={290 + idx * 35}
                 isHighlighted={hoveredKpi === catId} isDimmed={hoveredKpi !== null && hoveredKpi !== catId}
                 onHoverChange={(h) => setHoveredKpi(h ? catId : null)}
-                onClick={() => setDrill({ title: `${c.nome} — ativos`, params: { ...base, status: "ATIVO", categoria: c.chave, ativo_em: ref } })} />
+                onClick={() => setDrill({
+                  title: `${c.nome} — ${isDesligadosView ? "desligados" : "ativos"}`,
+                  subtitle: drillSubtitle,
+                  params: {
+                    ...base,
+                    status: isDesligadosView ? "DESLIGADO" : "ATIVO",
+                    categoria: c.chave,
+                    ...periodDrillParams,
+                  },
+                  variant: isDesligadosView ? "desligados" : "geral",
+                })} />
             );
           })}
         </div>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <ChartCard id="efetivo-cargo-ano" entryMode={entryMode} entryDelayMs={370} glowRgb="59, 130, 246" title="Inclusões por cargo/função e ano" desc={`Militares incluídos em cada ano (inclui posteriores desligamentos) · ${periodoTxt}. Clique para listar.`}>
+        <ChartCard id="efetivo-cargo-ano" entryMode={entryMode} entryDelayMs={370} glowRgb="59, 130, 246" title="Inclusões por cargo/função e ano" desc={`Militares incluídos em cada ano (inclui posteriores desligamentos) · ${hasPeriod ? `${tipoDataNome}: ${periodoTxt}` : periodoTxt}. Clique para listar.`}>
           {d && d.efetivo_cargo_ano.length ? (
             <EfetivoCargoGroupedChart
               rows={d.efetivo_cargo_ano}
@@ -1989,12 +2086,22 @@ export default function Dashboard() {
               onSelectBar={(row, c) => {
                 const yearIni = `${row.ano}-01-01`;
                 const yearFim = `${row.ano}-12-31`;
-                const inclusaoIni = d.periodo_inicio && d.periodo_inicio > yearIni ? d.periodo_inicio : yearIni;
-                const inclusaoFim = d.periodo_fim && d.periodo_fim < yearFim ? d.periodo_fim : yearFim;
+                const inclusaoIni =
+                  tipoData === "inclusao" && d.periodo_inicio && d.periodo_inicio > yearIni ? d.periodo_inicio : yearIni;
+                const inclusaoFim =
+                  tipoData === "inclusao" && d.periodo_fim && d.periodo_fim < yearFim ? d.periodo_fim : yearFim;
                 setDrill({
                   title: `${c.nome} — inclusões em ${row.ano}`,
-                  params: { ...base, categoria: c.chave, inclusao_ini: inclusaoIni, inclusao_fim: inclusaoFim },
-                  allowStatusFilter: true,
+                  subtitle: drillSubtitle,
+                  params: {
+                    ...base,
+                    ...(tipoData === "desligamento" && hasPeriod ? { status: "DESLIGADO" } : {}),
+                    ...(tipoData !== "inclusao" ? periodDrillParams : {}),
+                    categoria: c.chave,
+                    inclusao_ini: inclusaoIni,
+                    inclusao_fim: inclusaoFim,
+                  },
+                  allowStatusFilter: !(tipoData === "desligamento" && hasPeriod),
                 });
               }}
             />
@@ -2027,12 +2134,12 @@ export default function Dashboard() {
                 if (desligView === "cargo" || !k) {
                   setDrill({
                     title: `Desligamentos — ${row.nome} (todos os motivos)`,
+                    subtitle: drillSubtitle,
                     params: {
                       ...base,
+                      ...periodDrillParams,
                       status: "DESLIGADO",
                       categoria: String(row.categoria),
-                      deslig_ini: d.periodo_inicio,
-                      deslig_fim: d.periodo_fim,
                     },
                     variant: "desligados",
                   });
@@ -2043,13 +2150,22 @@ export default function Dashboard() {
                   : (() => {
                       const yearIni = `${row.ano}-01-01`;
                       const yearFim = `${row.ano}-12-31`;
-                      const desligIni = d.periodo_inicio && d.periodo_inicio > yearIni ? d.periodo_inicio : yearIni;
-                      const desligFim = d.periodo_fim && d.periodo_fim < yearFim ? d.periodo_fim : yearFim;
+                      const desligIni =
+                        tipoData === "desligamento" && d.periodo_inicio && d.periodo_inicio > yearIni ? d.periodo_inicio : yearIni;
+                      const desligFim =
+                        tipoData === "desligamento" && d.periodo_fim && d.periodo_fim < yearFim ? d.periodo_fim : yearFim;
                       return { deslig_ini: desligIni, deslig_fim: desligFim };
                     })();
                 setDrill({
                   title: `Desligamentos — ${motivoNome(k)} — ${row.ano ?? row.nome}`,
-                  params: { ...base, status: "DESLIGADO", motivo_id: k, ...extra },
+                  subtitle: drillSubtitle,
+                  params: {
+                    ...base,
+                    ...(tipoData !== "desligamento" ? periodDrillParams : {}),
+                    status: "DESLIGADO",
+                    motivo_id: k,
+                    ...extra,
+                  },
                   variant: "desligados",
                 });
               }}
@@ -2057,7 +2173,8 @@ export default function Dashboard() {
           ) : <Empty text="Nenhum desligamento registrado no período" />}
         </ChartCard>
 
-        <ChartCard id="efetivo-ubm" entryMode={entryMode} entryDelayMs={470} glowRgb="34, 211, 238" title="Efetivo de temporários por UBM" desc={`Ativos em ${fmtDate(ref)} · ${d?.por_ubm.length ?? 0} lotações`}
+        <ChartCard id="efetivo-ubm" entryMode={entryMode} entryDelayMs={470} glowRgb="34, 211, 238" title="Efetivo de temporários por UBM"
+          desc={hasPeriod ? `${isDesligadosView ? "Desligados" : "Ativos"} · ${tipoDataNome} (${periodoTxt}) · ${d?.por_ubm.length ?? 0} lotações` : `Ativos em ${fmtDate(ref)} · ${d?.por_ubm.length ?? 0} lotações`}
           action={d && d.por_ubm.length > 12 ? (
             <button className="text-xs font-semibold text-blue-400 hover:text-blue-300" onClick={() => setUbmAll(!ubmAll)} data-testid="ubm-toggle-all">
               {ubmAll ? "Mostrar 12 maiores" : "Mostrar todas"}
@@ -2069,8 +2186,15 @@ export default function Dashboard() {
               ubmAll={ubmAll}
               onSelectUbm={(p) =>
                 setDrill({
-                  title: `${p.nome} — ativos`,
-                  params: { ...base, lotacao_id: p.chave, ativo_em: ref },
+                  title: `${p.nome} — ${isDesligadosView ? "desligados" : "ativos"}`,
+                  subtitle: drillSubtitle,
+                  params: {
+                    ...base,
+                    status: isDesligadosView ? "DESLIGADO" : "ATIVO",
+                    lotacao_id: p.chave,
+                    ...periodDrillParams,
+                  },
+                  variant: isDesligadosView ? "desligados" : "geral",
                 })
               }
             />
@@ -2118,7 +2242,8 @@ export default function Dashboard() {
           ) : <Empty />}
         </ChartCard>
 
-        <ChartCard id="distribuicao" entryMode={entryMode} entryDelayMs={570} glowRgb="16, 185, 129" title="Distribuição por Cargos e Editais" desc={`Efetivo em ${fmtDate(ref)} — use os filtros de período para consultar datas anteriores`}
+        <ChartCard id="distribuicao" entryMode={entryMode} entryDelayMs={570} glowRgb="16, 185, 129" title="Distribuição por Cargos e Editais"
+          desc={hasPeriod ? `${isDesligadosView ? "Desligados" : "Ativos"} · ${tipoDataNome} (${periodoTxt})` : `Efetivo em ${fmtDate(ref)} — use os filtros de período para consultar por data`}
           action={
             <Tabs value={distView} onValueChange={(x) => setDistView(String(x))}>
               <TabsList><TabsTrigger value="cargo" data-testid="distribuicao-tab-cargo">Por cargo</TabsTrigger><TabsTrigger value="edital" data-testid="distribuicao-tab-edital">Por edital</TabsTrigger></TabsList>
@@ -2130,19 +2255,23 @@ export default function Dashboard() {
               distView={distView}
               onSelectSlice={(p) =>
                 setDrill({
-                  title: `${p.nome} — ativos`,
+                  title: `${p.nome} — ${isDesligadosView ? "desligados" : "ativos"}`,
+                  subtitle: drillSubtitle,
                   params: {
                     ...base,
+                    status: isDesligadosView ? "DESLIGADO" : "ATIVO",
                     ...(distView === "cargo" ? { categoria: p.chave } : { edital_id: p.chave }),
-                    ativo_em: ref,
+                    ...periodDrillParams,
                   },
+                  variant: isDesligadosView ? "desligados" : "geral",
                 })
               }
             />
           ) : <Empty />}
         </ChartCard>
 
-        <ChartCard id="faixas-vencimento" entryMode={entryMode} entryDelayMs={620} glowRgb="245, 158, 11" title="Contratos a vencer por intervalo de dias" desc={`Somente cadastros ativos, relativo a ${fmtDate(d?.data_hoje)}. A data final não desliga automaticamente.`}>
+        <ChartCard id="faixas-vencimento" entryMode={entryMode} entryDelayMs={620} glowRgb="245, 158, 11" title="Contratos a vencer por intervalo de dias"
+          desc={hasPeriod ? `Somente cadastros ativos (${tipoDataNome}: ${periodoTxt}), relativo a ${fmtDate(d?.data_hoje)}.` : `Somente cadastros ativos, relativo a ${fmtDate(d?.data_hoje)}. A data final não desliga automaticamente.`}>
           {d ? (
             <div className="h-[210px] w-full sm:h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
@@ -2160,6 +2289,7 @@ export default function Dashboard() {
                       const f = idx !== undefined ? d.faixas_vencimento[idx] : undefined;
                       if (f) setDrill({
                         title: `Contratos — ${f.faixa}`,
+                        subtitle: drillSubtitle,
                         params: {
                           ...base,
                           status: "ATIVO",
@@ -2167,6 +2297,7 @@ export default function Dashboard() {
                           venc: f.faixa === "Vencidos" ? "vencidos" : undefined,
                           venc_min_dias: f.min !== null ? f.min : undefined,
                           venc_max_dias: f.max !== null ? f.max : undefined,
+                          ...periodDrillParams,
                         }
                       });
                     } }} />
@@ -2180,6 +2311,7 @@ export default function Dashboard() {
                 <button key={f.faixa} data-testid={`faixa-${i}`}
                   onClick={() => setDrill({
                     title: `Contratos — ${f.faixa}`,
+                    subtitle: drillSubtitle,
                     params: {
                       ...base,
                       status: "ATIVO",
@@ -2187,6 +2319,7 @@ export default function Dashboard() {
                       venc: f.faixa === "Vencidos" ? "vencidos" : undefined,
                       venc_min_dias: f.min !== null ? f.min : undefined,
                       venc_max_dias: f.max !== null ? f.max : undefined,
+                      ...periodDrillParams,
                     }
                   })}
                   className={cn("rounded-lg border bg-[#060B15]/55 px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]", i === 0 ? "border-red-500/35" : i === 1 ? "border-amber-500/35" : "border-white/[0.09]")}>

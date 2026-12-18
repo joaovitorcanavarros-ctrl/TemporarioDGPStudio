@@ -145,7 +145,16 @@ export default function Temporarios() {
       </div>
 
       {/* Integrated FiltersBar with centralized onReset */}
-      <FiltersBar hideStatus hideCargo={!!categoria} onReset={handleLimparTudo} />
+      <FiltersBar
+        hideStatus
+        hideCargo={!!categoria}
+        contextParams={{
+          categoria,
+          status: situacao === "TODOS" ? undefined : situacao,
+          venc: venc || undefined,
+        }}
+        onReset={handleLimparTudo}
+      />
 
       {/* Search, expiration and situation tabs row */}
       <div className="flex flex-col gap-2.5 sm:gap-3 lg:flex-row lg:items-center">

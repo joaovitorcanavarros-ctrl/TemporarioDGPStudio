@@ -1,18 +1,21 @@
 /* oxlint-disable react/only-export-components -- context + hook live together */
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
+export type TipoDataFiltro = "inclusao" | "vencimento" | "desligamento";
+
 export interface GlobalFilters {
   ano: string;
   cargo_id: string;
   lotacao_id: string;
   edital_id: string;
   status: string;
+  tipo_data: TipoDataFiltro;
   data_inicio: string;
   data_fim: string;
 }
 
 export const EMPTY_FILTERS: GlobalFilters = {
-  ano: "", cargo_id: "", lotacao_id: "", edital_id: "", status: "", data_inicio: "", data_fim: "",
+  ano: "", cargo_id: "", lotacao_id: "", edital_id: "", status: "", tipo_data: "inclusao", data_inicio: "", data_fim: "",
 };
 
 interface Ctx {

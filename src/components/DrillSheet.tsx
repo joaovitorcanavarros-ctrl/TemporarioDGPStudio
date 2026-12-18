@@ -1,13 +1,20 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Search, X } from "lucide-react";
+import FieldSelect from "@/components/FieldSelect";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import MilitaresTable, { type Params } from "@/components/MilitaresTable";
+import { apiGet } from "@/lib/api";
+import { qs } from "@/lib/format";
+import { useCatalogos } from "@/lib/hooks";
+import type { MilitarPage } from "@/lib/types";
 
 export interface Drill {
   title: string;
+  subtitle?: string;
   params: Params;
   variant?: "geral" | "desligados";
   allowStatusFilter?: boolean;
@@ -22,16 +29,124 @@ export default function DrillSheet({
 }) {
   const [qInput, setQInput] = useState("");
   const [qApplied, setQApplied] = useState("");
+  const [lotacaoId, setLotacaoId] = useState("");
+  const [cargoId, setCargoId] = useState("");
   const [statusFilter, setStatusFilter] = useState<"TODOS" | "ATIVO" | "DESLIGADO">("TODOS");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastDrillRef = useRef<Drill | null>(drill);
   const reduceMotion = useReducedMotion();
   const titleId = useId();
+  const cat = useCatalogos();
 
   if (drill) {
     lastDrillRef.current = drill;
   }
   const shownDrill = drill ?? lastDrillRef.current;
+
+  const facetParams = useMemo<Params | null>(() => {
+    if (!shownDrill) return null;
+    const { lotacao_id: _ignoredLot, cargo_id: _ignoredCargo, q: _ignoredQ, ...rest } = shownDrill.params;
+    return {
+      ...rest,
+      ...(shownDrill.allowStatusFilter
+        ? { status: statusFilter === "TODOS" ? undefined : statusFilter }
+        : {}),
+      all: "true",
+    };
+  }, [shownDrill, statusFilter]);
+
+  const facetQuery = useQuery({
+    queryKey: ["militares", "drill-facets", facetParams],
+    queryFn: () => apiGet<MilitarPage>(`/militares${qs(facetParams ?? {})}`),
+    enabled: Boolean(drill && facetParams),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  });
+
+  const facetItems = facetQuery.data?.items ?? [];
+
+  const totalDistinctCargos = useMemo(() => {
+    const ids = new Set<string>();
+    for (const m of facetItems) {
+      if (m.cargo_id) ids.add(m.cargo_id);
+    }
+    return ids.size;
+  }, [facetItems]);
+
+  const showCargoFilter = totalDistinctCargos > 1 || Boolean(cargoId);
+
+  const lotacaoOptions = useMemo(() => {
+    const c = cat.data;
+    const crMap = new Map((c?.comandos_regionais ?? []).map((cr) => [cr.id, cr.nome]));
+    const lotCatalogMap = new Map((c?.lotacoes ?? []).map((l) => [l.id, l]));
+
+    const counts = new Map<string, number>();
+    const fallbackNames = new Map<string, string>();
+    for (const m of facetItems) {
+      if (cargoId && m.cargo_id !== cargoId) continue;
+      if (!m.lotacao_id) continue;
+      counts.set(m.lotacao_id, (counts.get(m.lotacao_id) ?? 0) + 1);
+      if (m.lotacao_nome && !fallbackNames.has(m.lotacao_id)) {
+        fallbackNames.set(m.lotacao_id, m.lotacao_nome);
+      }
+    }
+
+    const ids = new Set<string>(counts.keys());
+    if (lotacaoId) ids.add(lotacaoId);
+
+    return Array.from(ids)
+      .map((id) => {
+        const lot = lotCatalogMap.get(id);
+        const label = lot?.nome ?? fallbackNames.get(id) ?? id;
+        const crNome = lot?.comando_regional_id ? crMap.get(lot.comando_regional_id) : undefined;
+        const crShort = crNome?.match(/^\s*(\d+[º°]\s*CRBM)/i)?.[1]?.replace("°", "º").toUpperCase();
+        const count = counts.get(id) ?? 0;
+        const hint = facetQuery.data
+          ? crShort
+            ? `${count} · ${crShort}`
+            : String(count)
+          : crShort;
+        return {
+          value: id,
+          label,
+          hint,
+          keywords: crNome,
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [cat.data, facetItems, facetQuery.data, cargoId, lotacaoId]);
+
+  const cargoOptions = useMemo(() => {
+    const c = cat.data;
+    const cargoCatalogMap = new Map((c?.cargos ?? []).map((cg) => [cg.id, cg]));
+
+    const counts = new Map<string, number>();
+    const fallbackNames = new Map<string, string>();
+    for (const m of facetItems) {
+      if (lotacaoId && m.lotacao_id !== lotacaoId) continue;
+      if (!m.cargo_id) continue;
+      counts.set(m.cargo_id, (counts.get(m.cargo_id) ?? 0) + 1);
+      if (m.cargo_nome && !fallbackNames.has(m.cargo_id)) {
+        fallbackNames.set(m.cargo_id, m.cargo_nome);
+      }
+    }
+
+    const ids = new Set<string>(counts.keys());
+    if (cargoId) ids.add(cargoId);
+
+    return Array.from(ids)
+      .map((id) => {
+        const cg = cargoCatalogMap.get(id);
+        const label = cg?.nome ?? fallbackNames.get(id) ?? id;
+        const count = counts.get(id) ?? 0;
+        return {
+          value: id,
+          label,
+          hint: facetQuery.data ? String(count) : undefined,
+        };
+      })
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  }, [cat.data, facetItems, facetQuery.data, lotacaoId, cargoId]);
 
   useEffect(() => {
     if (debounceRef.current) {
@@ -40,6 +155,8 @@ export default function DrillSheet({
     }
     setQInput("");
     setQApplied("");
+    setLotacaoId(drill?.params?.lotacao_id ? String(drill.params.lotacao_id) : "");
+    setCargoId(drill?.params?.cargo_id ? String(drill.params.cargo_id) : "");
     const initStatus = drill?.params?.status;
     setStatusFilter(initStatus === "ATIVO" || initStatus === "DESLIGADO" ? initStatus : "TODOS");
   }, [drill]);
@@ -52,7 +169,14 @@ export default function DrillSheet({
     document.body.style.overflow = "hidden";
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        document.querySelector(
+          '[data-testid="drill-filter-lotacao-popover"], [data-testid="drill-filter-cargo-popover"]'
+        )
+      ) {
+        return;
+      }
       // Only close if no nested dialog (e.g. QuickEdit / Desligamento) is open above
       const openDialogs = document.querySelectorAll('[role="dialog"]').length;
       if (openDialogs <= 1) {
@@ -161,7 +285,7 @@ export default function DrillSheet({
                   {shownDrill.title}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-400 sm:text-sm">
-                  Registros correspondentes ao item selecionado no painel.
+                  {shownDrill.subtitle ?? "Registros correspondentes ao item selecionado no painel."}
                 </p>
               </div>
               <button
@@ -176,8 +300,8 @@ export default function DrillSheet({
 
             {/* Scrollable table content */}
             <div className="flex-1 space-y-3 overflow-y-auto p-3 sm:p-5">
-              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
-                <div className="relative flex-1">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3 lg:flex-nowrap">
+                <div className="relative min-w-[200px] flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                   <Input
                     value={qInput}
@@ -205,13 +329,39 @@ export default function DrillSheet({
                   )}
                 </div>
 
+                {showCargoFilter && (
+                  <FieldSelect
+                    testId="drill-filter-cargo"
+                    className="w-full shrink-0 sm:w-56 lg:w-60 [&>button:first-of-type]:sm:h-9"
+                    value={cargoId}
+                    onChange={setCargoId}
+                    allLabel="Todos os cargos"
+                    searchable
+                    searchPlaceholder="Pesquisar cargo ou função..."
+                    emptyMessage="Nenhum cargo encontrado."
+                    options={cargoOptions}
+                  />
+                )}
+
+                <FieldSelect
+                  testId="drill-filter-lotacao"
+                  className="w-full shrink-0 sm:w-64 lg:w-72 [&>button:first-of-type]:sm:h-9"
+                  value={lotacaoId}
+                  onChange={setLotacaoId}
+                  allLabel="Todas as lotações / UBM"
+                  searchable
+                  searchPlaceholder="Pesquisar lotação, UBM ou CRBM..."
+                  emptyMessage="Nenhuma lotação encontrada."
+                  options={lotacaoOptions}
+                />
+
                 {shownDrill.allowStatusFilter && (
                   <Tabs
                     value={statusFilter}
                     onValueChange={(v) => setStatusFilter(String(v) as "TODOS" | "ATIVO" | "DESLIGADO")}
                     className="w-full sm:w-auto"
                   >
-                    <TabsList data-testid="drill-status-filter" className="grid h-10 w-full grid-cols-3 sm:inline-flex sm:h-8 sm:w-fit">
+                    <TabsList data-testid="drill-status-filter" className="grid h-10 w-full grid-cols-3 sm:inline-flex sm:h-9 sm:w-fit">
                       <TabsTrigger value="TODOS" data-testid="drill-status-todos">Todos</TabsTrigger>
                       <TabsTrigger value="ATIVO" data-testid="drill-status-ativos">Ativos</TabsTrigger>
                       <TabsTrigger value="DESLIGADO" data-testid="drill-status-desligados">Desligados</TabsTrigger>
@@ -225,6 +375,8 @@ export default function DrillSheet({
                   ...(shownDrill.allowStatusFilter
                     ? { status: statusFilter === "TODOS" ? undefined : statusFilter }
                     : {}),
+                  cargo_id: cargoId || undefined,
+                  lotacao_id: lotacaoId || undefined,
                   q: qApplied || undefined,
                 }}
                 variant={
