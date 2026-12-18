@@ -83,12 +83,75 @@ const COLS_DESLIG: Col[] = [
 
 interface Props { params: Params; variant?: "geral" | "desligados"; compact?: boolean; testId?: string; resetKey?: number }
 
+function detectDateFilterMode(params: Params, variant: "geral" | "desligados") {
+  const isVencimento =
+    params.tipo_data === "vencimento" ||
+    Boolean(
+      params.venc_ini ||
+        params.venc_fim ||
+        params.faixa_venc ||
+        params.venc ||
+        (params.venc_min_dias !== undefined && params.venc_min_dias !== null && params.venc_min_dias !== "") ||
+        (params.venc_max_dias !== undefined && params.venc_max_dias !== null && params.venc_max_dias !== "")
+    );
+  if (isVencimento) {
+    return {
+      mode: "vencimento" as const,
+      sort: "data_vencimento_contrato",
+      direction: "asc" as const,
+      ini: String(params.venc_ini || (params.tipo_data === "vencimento" ? params.data_inicio || "" : "")),
+      fim: String(params.venc_fim || (params.tipo_data === "vencimento" ? params.data_fim || "" : "")),
+    };
+  }
+
+  const hasDesligPeriod = Boolean(
+    params.deslig_ini ||
+      params.deslig_fim ||
+      ((variant === "desligados" || params.tipo_data === "desligamento") && (params.data_inicio || params.data_fim))
+  );
+  if (variant === "desligados" || params.tipo_data === "desligamento" || hasDesligPeriod) {
+    return {
+      mode: "desligamento" as const,
+      sort: "data_desligamento",
+      direction: (hasDesligPeriod ? "asc" : "desc") as "asc" | "desc",
+      ini: String(params.deslig_ini || params.data_inicio || ""),
+      fim: String(params.deslig_fim || params.data_fim || ""),
+    };
+  }
+
+  const hasInclusaoPeriod = Boolean(
+    params.inclusao_ini ||
+      params.inclusao_fim ||
+      (params.tipo_data === "inclusao" && (params.data_inicio || params.data_fim))
+  );
+  if (hasInclusaoPeriod) {
+    return {
+      mode: "inclusao" as const,
+      sort: "data_inclusao",
+      direction: "asc" as const,
+      ini: String(params.inclusao_ini || params.data_inicio || ""),
+      fim: String(params.inclusao_fim || params.data_fim || ""),
+    };
+  }
+
+  return {
+    mode: "padrao" as const,
+    sort: "nome_completo",
+    direction: "asc" as const,
+    ini: "",
+    fim: "",
+  };
+}
+
 export default function MilitaresTable({ params, variant = "geral", compact, testId = "militares-table", resetKey }: Props) {
   const me = useMe();
+  const dateCtx = detectDateFilterMode(params, variant);
+  const sortContextKey = `${variant}:${dateCtx.mode}:${dateCtx.direction}`;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
-  const [sort, setSort] = useState(variant === "desligados" ? "data_desligamento" : "nome_completo");
-  const [direction, setDirection] = useState<"asc" | "desc">(variant === "desligados" ? "desc" : "asc");
+  const [sort, setSort] = useState(dateCtx.sort);
+  const [direction, setDirection] = useState<"asc" | "desc">(dateCtx.direction);
+  const [lastSortContextKey, setLastSortContextKey] = useState(sortContextKey);
   const [desligar, setDesligar] = useState<Militar | null>(null);
   const [reativar, setReativar] = useState<Militar | null>(null);
   const [rapido, setRapido] = useState<Militar | null>(null);
@@ -96,6 +159,12 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
   const paramsKey = JSON.stringify(params);
   const [lastKey, setLastKey] = useState(paramsKey);
   const [lastResetKey, setLastResetKey] = useState(resetKey);
+
+  if (lastSortContextKey !== sortContextKey) {
+    setLastSortContextKey(sortContextKey);
+    setSort(dateCtx.sort);
+    setDirection(dateCtx.direction);
+  }
   if (lastKey !== paramsKey || lastResetKey !== resetKey) {
     setLastKey(paramsKey);
     setLastResetKey(resetKey);
@@ -126,7 +195,9 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
     setExportando(formato);
     try {
       // Busca todos os registros filtrados conforme os filtros ativos na tela (respeita categoria, cargo, lotação, edital, datas, situação e ordenação)
-      const res = await apiGet<MilitarPage>(`/militares${qs({ ...params, sort, direction, all: "true" })}`);
+      const exportSort = dateCtx.mode === "vencimento" && sort === "nome_completo" ? "data_vencimento_contrato" : sort;
+      const exportDirection = dateCtx.mode === "vencimento" && sort === "nome_completo" ? "asc" : direction;
+      const res = await apiGet<MilitarPage>(`/militares${qs({ ...params, sort: exportSort, direction: exportDirection, all: "true" })}`);
       const exportItems = res?.items ?? [];
 
       if (!exportItems.length) {
@@ -136,10 +207,49 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
 
       if (formato === "pdf") {
         const { gerarPdfRelatorio } = await import("@/lib/pdfRelatorio");
-        const titulo = variant === "desligados" ? "Desligamentos por período e motivo" : "Efetivo de Militares Temporários";
-        const descricao = variant === "desligados"
-          ? "Relação de desligamentos filtrados por período e critérios selecionados."
-          : "Relação de militares temporários conforme filtros selecionados.";
+        const periodoDesc =
+          dateCtx.ini && dateCtx.fim
+            ? `${fmtDate(dateCtx.ini)} a ${fmtDate(dateCtx.fim)}`
+            : dateCtx.ini
+              ? `a partir de ${fmtDate(dateCtx.ini)}`
+              : dateCtx.fim
+                ? `até ${fmtDate(dateCtx.fim)}`
+                : "";
+
+        const titulo =
+          variant === "desligados"
+            ? "Desligamentos por período e motivo"
+            : dateCtx.mode === "vencimento"
+              ? "Renovação / Vencimento de Contratos"
+              : "Efetivo de Militares Temporários";
+        const descricao =
+          variant === "desligados"
+            ? "Relação de desligamentos filtrados por período e critérios selecionados."
+            : dateCtx.mode === "vencimento"
+              ? "Relação de militares ordenada cronologicamente por data de vencimento/renovação de contrato."
+              : "Relação de militares temporários conforme filtros selecionados.";
+
+        const sortLabels: Record<string, string> = {
+          data_vencimento_contrato: "Vencimento/Renovação",
+          data_inclusao: "Data de inclusão",
+          data_desligamento: "Data de desligamento",
+          nome_completo: "Nome completo",
+          matricula: "Matrícula",
+          cargo_nome: "Cargo",
+          lotacao_nome: "Lotação/UBM",
+        };
+        const filtroPartes: string[] = [];
+        if (dateCtx.mode === "vencimento" && periodoDesc) {
+          filtroPartes.push(`Vencimento de contrato: ${periodoDesc}`);
+        } else if (dateCtx.mode === "inclusao" && periodoDesc) {
+          filtroPartes.push(`Data de inclusão: ${periodoDesc}`);
+        } else if (dateCtx.mode === "desligamento" && periodoDesc) {
+          filtroPartes.push(`Data de desligamento: ${periodoDesc}`);
+        }
+        filtroPartes.push(
+          `Ordenação: ${sortLabels[exportSort] ?? exportSort} (${exportDirection === "asc" ? "crescente" : "decrescente"})`
+        );
+
         const colunas = variant === "desligados"
           ? [
               { key: "matricula", label: "Matrícula" },
@@ -160,13 +270,13 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
             ];
 
         await gerarPdfRelatorio({
-          tipo: variant === "desligados" ? "desligamentos" : "efetivo-geral",
+          tipo: variant === "desligados" ? "desligamentos" : dateCtx.mode === "vencimento" ? "a-vencer" : "efetivo-geral",
           titulo,
           descricao,
           colunas,
           linhas: exportItems as unknown as Record<string, string | number>[],
           gerado_em: fmtDateTime(new Date().toISOString()),
-          filtros: "Filtros aplicados da listagem",
+          filtros: filtroPartes.join(" · "),
         });
         toast.success(`Exportação concluída: ${fmtNum(exportItems.length)} registros em PDF.`);
         return;

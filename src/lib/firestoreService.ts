@@ -2079,11 +2079,20 @@ export async function handleBackendRequest<T>(method: string, path: string, body
 
     const sort = searchParams.get("sort") || "nome_completo";
     const direction = searchParams.get("direction") || "asc";
+    const isDateSort =
+      sort === "data_vencimento_contrato" || sort === "data_inclusao" || sort === "data_desligamento";
     list.sort((a: any, b: any) => {
       const valA = a[sort] ?? "";
       const valB = b[sort] ?? "";
+      if (isDateSort) {
+        const emptyA = !String(valA).trim();
+        const emptyB = !String(valB).trim();
+        if (emptyA && !emptyB) return 1;
+        if (!emptyA && emptyB) return -1;
+      }
       const cmp = String(valA).localeCompare(String(valB), "pt-BR", { numeric: true });
-      return direction === "desc" ? -cmp : cmp;
+      if (cmp !== 0) return direction === "desc" ? -cmp : cmp;
+      return String(a.nome_completo ?? "").localeCompare(String(b.nome_completo ?? ""), "pt-BR");
     });
 
     // Exportação sob demanda apenas quando all=true / export=true; caso contrário, limite estrito de 20 ou 30 registros
@@ -2875,7 +2884,13 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       const iFim = inclusao_fim || data_fim || (ano ? `${ano}-12-31` : null);
       linhas = recs
         .filter((m) => noPeriodo(m.data_inclusao, iIni, iFim))
-        .sort((a, b) => (b.data_inclusao || "").localeCompare(a.data_inclusao || ""));
+        .sort((a, b) =>
+          iIni || iFim
+            ? (a.data_inclusao || "").localeCompare(b.data_inclusao || "") ||
+              (a.nome_completo || "").localeCompare(b.nome_completo || "", "pt-BR")
+            : (b.data_inclusao || "").localeCompare(a.data_inclusao || "") ||
+              (a.nome_completo || "").localeCompare(b.nome_completo || "", "pt-BR")
+        );
       colunas = [
         { key: "matricula", label: "Matrícula" },
         { key: "nome_completo", label: "Nome completo" },
@@ -2888,10 +2903,10 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       titulo = "Renovação de contratos";
       descricao =
         status === "DESLIGADO"
-          ? "Militares inativos/desligados com renovação de contrato no período selecionado."
+          ? "Militares inativos/desligados com renovação de contrato no período selecionado (em ordem cronológica)."
           : statusParam === "TODOS"
-            ? "Todos os militares (ativos e inativos) com renovação de contrato no período selecionado."
-            : "Militares ativos com renovação de contrato de prestação de serviço militar no período selecionado.";
+            ? "Todos os militares (ativos e inativos) com renovação de contrato no período selecionado (em ordem cronológica)."
+            : "Militares ativos com renovação de contrato de prestação de serviço militar no período selecionado (em ordem cronológica).";
       const rIni = data_inicio || (ano ? `${ano}-01-01` : null);
       const rFim = data_fim || (ano ? `${ano}-12-31` : null);
 
@@ -2902,9 +2917,10 @@ export async function handleBackendRequest<T>(method: string, path: string, body
         const info = getInfoContrato(m);
         if (!info.renovado || info.qtdRenovacoes <= 0) continue;
 
-        let incDate = m.data_inclusao ? String(m.data_inclusao).slice(0, 10) : "";
+        let incDate = normalizeDateIso(m.data_inclusao);
         if (!incDate && m.data_vencimento_contrato) {
-          const vencYear = Number(String(m.data_vencimento_contrato).slice(0, 4));
+          const vencNorm = normalizeDateIso(m.data_vencimento_contrato);
+          const vencYear = Number(vencNorm.slice(0, 4));
           const estIncYear = vencYear - info.anoContrato;
           incDate = `${estIncYear}-04-29`;
         }
@@ -2915,14 +2931,20 @@ export async function handleBackendRequest<T>(method: string, path: string, body
         const [incAno, incMes, incDia] = parts;
 
         const datasRegistradas = Array.isArray(m.renovacoes_datas)
-          ? m.renovacoes_datas.filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d)).map((d) => d.slice(0, 10))
+          ? m.renovacoes_datas
+              .map((d) => normalizeDateIso(d))
+              .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
           : [];
 
         const qtd = Math.max(info.qtdRenovacoes, datasRegistradas.length);
         for (let r = 1; r <= qtd; r++) {
-          const dtExplicita = datasRegistradas[r - 1] || (r === qtd && m.data_ultima_renovacao ? String(m.data_ultima_renovacao).slice(0, 10) : "");
+          const dtExplicitaRaw =
+            datasRegistradas[r - 1] ||
+            (r === qtd && m.data_ultima_renovacao ? normalizeDateIso(m.data_ultima_renovacao) : "");
+          const dtExplicita = /^\d{4}-\d{2}-\d{2}$/.test(dtExplicitaRaw) ? dtExplicitaRaw : "";
           const anoRenov = dtExplicita ? Number(dtExplicita.slice(0, 4)) : incAno + r;
-          const dtRenov = dtExplicita || `${anoRenov}-${String(incMes).padStart(2, "0")}-${String(incDia).padStart(2, "0")}`;
+          const dtRenov =
+            dtExplicita || `${anoRenov}-${String(incMes).padStart(2, "0")}-${String(incDia).padStart(2, "0")}`;
 
           // Filtra por mês/ano se informado (ex.: "2026-04") ou por ano (ex.: "2026")
           if (mes_ano) {
@@ -2937,9 +2959,11 @@ export async function handleBackendRequest<T>(method: string, path: string, body
             continue;
           }
 
-          const dtVenc = (r === qtd && m.data_vencimento_contrato)
-            ? String(m.data_vencimento_contrato).slice(0, 10)
-            : `${anoRenov + 1}-${String(incMes).padStart(2, "0")}-${String(incDia).padStart(2, "0")}`;
+          const vencNorm = m.data_vencimento_contrato ? normalizeDateIso(m.data_vencimento_contrato) : "";
+          const dtVenc =
+            r === qtd && /^\d{4}-\d{2}-\d{2}$/.test(vencNorm)
+              ? vencNorm
+              : `${anoRenov + 1}-${String(incMes).padStart(2, "0")}-${String(incDia).padStart(2, "0")}`;
 
           todasRenovacoes.push({
             matricula: m.matricula,
@@ -2956,7 +2980,13 @@ export async function handleBackendRequest<T>(method: string, path: string, body
         }
       }
 
-      linhas = todasRenovacoes.sort((a, b) => b.data_renovacao.localeCompare(a.data_renovacao));
+      linhas = todasRenovacoes.sort((a, b) => {
+        const cmpRenov = (a.data_renovacao || "9999-99-99").localeCompare(b.data_renovacao || "9999-99-99");
+        if (cmpRenov !== 0) return cmpRenov;
+        const cmpVig = (a.nova_vigencia || "9999-99-99").localeCompare(b.nova_vigencia || "9999-99-99");
+        if (cmpVig !== 0) return cmpVig;
+        return (a.nome_completo || "").localeCompare(b.nome_completo || "", "pt-BR");
+      });
 
       colunas = [
         { key: "matricula", label: "Matrícula" },
@@ -2985,7 +3015,13 @@ export async function handleBackendRequest<T>(method: string, path: string, body
           ...m,
           data_desligamento: m.data_desligamento || (m.atualizado_em ? m.atualizado_em.slice(0, 10) : "—"),
         }))
-        .sort((a, b) => (b.data_desligamento || "").localeCompare(a.data_desligamento || ""));
+        .sort((a, b) =>
+          dIni || dFim
+            ? (a.data_desligamento || "").localeCompare(b.data_desligamento || "") ||
+              (a.nome_completo || "").localeCompare(b.nome_completo || "", "pt-BR")
+            : (b.data_desligamento || "").localeCompare(a.data_desligamento || "") ||
+              (a.nome_completo || "").localeCompare(b.nome_completo || "", "pt-BR")
+        );
       colunas = [
         { key: "matricula", label: "Matrícula" },
         { key: "nome_completo", label: "Nome completo" },
@@ -3355,6 +3391,10 @@ export async function handleBackendRequest<T>(method: string, path: string, body
       filtrosDescParts.push(`Situação: ${status === "ATIVO" ? "Ativos" : status === "DESLIGADO" ? "Inativos" : status}`);
     } else if (statusParam === "TODOS" && tipo !== "desligamentos") {
       filtrosDescParts.push("Situação: Todos");
+    }
+
+    if (tipo === "renovacoes") {
+      filtrosDescParts.push("Ordenação: Data da renovação (crescente)");
     }
 
     const filtrosFormatados = filtrosDescParts.length > 0 ? filtrosDescParts.join(" · ") : "Todos os registros (sem filtros)";

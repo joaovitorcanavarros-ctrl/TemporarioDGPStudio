@@ -75,6 +75,9 @@ export default function Relatorios() {
     if (mesAno) {
       params.mes_ano = mesAno;
       params.ano = mesAno.slice(0, 4);
+    } else {
+      if (dataInicio) params.data_inicio = dataInicio;
+      if (dataFim) params.data_fim = dataFim;
     }
     params.status = statusFiltro;
   } else {
@@ -88,7 +91,7 @@ export default function Relatorios() {
     queryFn: () => apiGet<Relatorio>(`/relatorios/${tipo}${qs(params)}`),
     enabled,
     retry: false,
-    staleTime: 5 * 60 * 1000,
+    staleTime: 0,
     refetchOnWindowFocus: false,
   });
   const r = q.isError ? undefined : q.data;
@@ -258,17 +261,17 @@ export default function Relatorios() {
 
           {tipo === "renovacoes" && (
             <div className="border-b border-white/[0.08] bg-[#060B15]/55 p-4" data-testid="report-renovacoes-filter">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col gap-3 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
                 <div className="space-y-0.5">
                   <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-cyan-300">
                     <BadgeCheck className="size-4 text-cyan-400" />
-                    Filtrar Renovações de Contrato por Mês/Ano
+                    Filtrar Renovações de Contrato (Ordem Cronológica)
                   </div>
                   <p className="text-xs text-slate-400">
-                    Selecione o <strong>Mês/ano</strong> para visualizar apenas as renovações de contrato ocorridas no período.
+                    Selecione um <strong>Mês/ano</strong> ou defina um período (<strong>De / Até</strong>) — os registros e o PDF são ordenados por data (janeiro a dezembro).
                   </p>
                 </div>
-                <div className="flex w-full items-center gap-2 sm:w-auto">
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                   <div className="flex w-full items-center gap-2 rounded-lg border border-white/[0.10] bg-[#060B15]/75 px-3 py-1.5 shadow-sm sm:w-auto">
                     <label htmlFor="filter-mes-ano" className="text-xs font-semibold text-slate-300 shrink-0">
                       Mês/ano:
@@ -278,8 +281,14 @@ export default function Relatorios() {
                       type="month"
                       data-testid="report-renovacao-mes-ano-input"
                       value={mesAno}
-                      onChange={(e) => setMesAno(e.target.value)}
-                      className="h-9 sm:h-8 flex-1 sm:w-44 border-white/[0.10] bg-[#050912]/80 font-sans text-xs text-white [color-scheme:dark] cursor-pointer"
+                      onChange={(e) => {
+                        setMesAno(e.target.value);
+                        if (e.target.value) {
+                          setDataInicio("");
+                          setDataFim("");
+                        }
+                      }}
+                      className="h-9 sm:h-8 flex-1 sm:w-40 border-white/[0.10] bg-[#050912]/80 font-sans text-xs text-white [color-scheme:dark] cursor-pointer"
                     />
                     {mesAno && (
                       <button
@@ -290,6 +299,50 @@ export default function Relatorios() {
                         data-testid="report-renovacao-clear-mes-ano"
                       >
                         <X className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+                    <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#060B15]/75 px-2.5 py-1">
+                      <span className="text-xs text-slate-400 shrink-0">De:</span>
+                      <Input
+                        type="date"
+                        data-testid="report-renovacao-data-inicio-input"
+                        value={dataInicio}
+                        onChange={(e) => {
+                          setDataInicio(e.target.value);
+                          if (e.target.value) setMesAno("");
+                        }}
+                        className="h-9 sm:h-8 flex-1 sm:w-36 border-white/[0.10] bg-[#050912]/80 text-xs text-white [color-scheme:dark]"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5 rounded-lg border border-white/[0.10] bg-[#060B15]/75 px-2.5 py-1">
+                      <span className="text-xs text-slate-400 shrink-0">Até:</span>
+                      <Input
+                        type="date"
+                        data-testid="report-renovacao-data-fim-input"
+                        value={dataFim}
+                        onChange={(e) => {
+                          setDataFim(e.target.value);
+                          if (e.target.value) setMesAno("");
+                        }}
+                        className="h-9 sm:h-8 flex-1 sm:w-36 border-white/[0.10] bg-[#050912]/80 text-xs text-white [color-scheme:dark]"
+                      />
+                    </div>
+                    {(dataInicio || dataFim) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDataInicio("");
+                          setDataFim("");
+                        }}
+                        className="col-span-2 inline-flex h-9 sm:h-8 items-center justify-center gap-1 rounded border border-white/[0.10] px-2.5 text-xs text-slate-300 hover:bg-white/[0.08] hover:text-white transition-colors sm:col-span-1 sm:border-transparent sm:p-1"
+                        title="Limpar período"
+                        data-testid="report-renovacao-clear-dates"
+                      >
+                        <X className="size-3.5" />
+                        <span className="sm:hidden">Limpar datas</span>
                       </button>
                     )}
                   </div>
