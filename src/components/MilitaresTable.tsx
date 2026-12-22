@@ -7,6 +7,7 @@ import FieldSelect from "@/components/FieldSelect";
 import { DesligamentoDialog, QuickEditDialog, ReativarDialog } from "@/components/MilitarDialogs";
 import { AlertaBadge, StatusBadge } from "@/components/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiGet } from "@/lib/api";
 import { exportFile, fmtDate, fmtDateTime, fmtNum, qs, sanitizeSpreadsheetValue, toCsv } from "@/lib/format";
@@ -374,7 +375,10 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
     <div className="glass-panel overflow-hidden rounded-xl border" data-testid={testId}>
       <div className="flex flex-col gap-2.5 border-b border-white/[0.08] px-3.5 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-4">
         <p className="text-sm text-slate-400" data-testid="table-total">
-          <span className="num font-semibold text-white">{fmtNum(total)}</span> registro(s) encontrados
+          <span className="num font-semibold text-white">
+            <NumberTicker value={total} triggerKey={paramsKey} duration={650} />
+          </span>{" "}
+          registro(s) encontrados
         </p>
         <div className="grid grid-cols-3 gap-2 sm:flex sm:w-auto">
           <button

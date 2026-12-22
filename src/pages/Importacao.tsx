@@ -9,9 +9,10 @@ import { useInvalidateMilitares } from "@/components/MilitarDialogs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiPost } from "@/lib/api";
-import { downloadText, errMsg, fmtNum, toCsv } from "@/lib/format";
+import { downloadText, errMsg, toCsv } from "@/lib/format";
 import { podeEditar, useMe } from "@/lib/hooks";
 import type { ImportAnalise, ImportLinha, ImportResultado, ImportValidacao, ImportValidarIn } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -327,7 +328,7 @@ export default function Importacao() {
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-300">
                 <p><span className="text-slate-500">Arquivo:</span> <span className="font-medium text-white">{file?.name}</span></p>
                 <p><span className="text-slate-500">Separador:</span> <span className="num text-slate-200">{analise.delimitador === "\t" ? "TAB" : analise.delimitador}</span></p>
-                <p><span className="text-slate-500">Registros detectados:</span> <span className="num font-semibold text-white">{fmtNum(analise.total_linhas)}</span></p>
+                <p><span className="text-slate-500">Registros detectados:</span> <span className="num font-semibold text-white"><NumberTicker value={analise.total_linhas} duration={700} /></span></p>
                 <div className="flex items-center gap-2">
                   <span className="text-slate-500">Linha do cabeçalho:</span>
                   <Input
@@ -569,10 +570,12 @@ export default function Importacao() {
       {step === 3 && val && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4" data-testid="import-summary">
-            {([["inserir", "Serão inseridos", "text-emerald-300"], ["atualizar", "Possíveis atualizações", "text-blue-300"], ["ignorar", "Ignorados", "text-slate-300"], ["rejeitar", "Rejeitados", "text-red-300"]] as const).map(([k, l, c]) => (
+            {([["inserir", "Serão inseridos", "text-emerald-300"], ["atualizar", "Possíveis atualizações", "text-blue-300"], ["ignorar", "Ignorados", "text-slate-300"], ["rejeitar", "Rejeitados", "text-red-300"]] as const).map(([k, l, c], idx) => (
               <div key={k} className="glass-panel rounded-xl border p-4" data-testid={`import-count-${k}`}>
                 <p className="text-[11px] uppercase tracking-wider text-slate-400">{l}</p>
-                <p className={cn("num mt-1 text-3xl font-bold", c)}>{fmtNum(val.resumo[k])}</p>
+                <p className={cn("num mt-1 text-3xl font-bold", c)}>
+                  <NumberTicker value={val.resumo[k]} delay={idx * 55} duration={750} />
+                </p>
               </div>
             ))}
           </div>
@@ -644,9 +647,12 @@ export default function Importacao() {
         <section className="glass-panel space-y-4 rounded-xl border border-emerald-500/30 p-6" data-testid="import-result">
           <h3 className="flex items-center gap-2 font-heading text-lg font-bold text-white"><CheckCircle2 className="size-5 text-emerald-400" /> Importação concluída</h3>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {([["inseridos", "Inseridos"], ["atualizados", "Atualizados"], ["ignorados", "Ignorados"], ["rejeitados", "Rejeitados"]] as const).map(([k, l]) => (
+            {([["inseridos", "Inseridos"], ["atualizados", "Atualizados"], ["ignorados", "Ignorados"], ["rejeitados", "Rejeitados"]] as const).map(([k, l], idx) => (
               <div key={k} className="glass-well rounded-lg border p-3" data-testid={`import-result-${k}`}>
-                <p className="text-[11px] uppercase text-slate-400">{l}</p><p className="num text-2xl font-bold text-white">{res[k]}</p>
+                <p className="text-[11px] uppercase text-slate-400">{l}</p>
+                <p className="num text-2xl font-bold text-white">
+                  <NumberTicker value={res[k]} delay={idx * 55} duration={750} />
+                </p>
               </div>
             ))}
           </div>

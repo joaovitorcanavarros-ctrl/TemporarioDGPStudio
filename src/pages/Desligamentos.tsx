@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import FiltersBar from "@/components/FiltersBar";
 import MilitaresTable from "@/components/MilitaresTable";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import { apiGet } from "@/lib/api";
 import { useFilters } from "@/lib/filters";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -96,7 +97,7 @@ export default function Desligamentos() {
         <div className="mb-3 flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-2">
           <h3 className="font-heading font-bold text-white">Últimos desligamentos da semana</h3>
           <span className="text-xs text-slate-400" data-testid="semana-atual-label">
-            Semana de {fmtDate(semana.inicio)} a {fmtDate(semana.fim)} · {eventos.length} {eventos.length === 1 ? "desligamento" : "desligamentos"}
+            Semana de {fmtDate(semana.inicio)} a {fmtDate(semana.fim)} · <NumberTicker value={eventos.length} duration={650} className="font-semibold text-slate-200" /> {eventos.length === 1 ? "desligamento" : "desligamentos"}
           </span>
         </div>
         <div className="divide-y divide-white/[0.07]">

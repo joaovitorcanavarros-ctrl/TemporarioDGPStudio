@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiGet } from "@/lib/api";
 import { downloadText, fmtDate, fmtDateTime, toCsv } from "@/lib/format";
@@ -202,28 +203,36 @@ export default function Auditoria() {
             <span className="text-[11px] sm:text-xs text-slate-400">Eventos ({limite})</span>
             <History className="size-4 shrink-0 text-blue-400" />
           </div>
-          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-white" data-testid="auditoria-kpi-total">{itens.length}</p>
+          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-white" data-testid="auditoria-kpi-total">
+            <NumberTicker value={itens.length} delay={40} duration={750} />
+          </p>
         </div>
         <div className="glass-panel rounded-xl border p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] sm:text-xs text-slate-400">Vencimentos</span>
             <Calendar className="size-4 shrink-0 text-amber-400" />
           </div>
-          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-amber-300" data-testid="auditoria-kpi-vencimento">{totalVencimento}</p>
+          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-amber-300" data-testid="auditoria-kpi-vencimento">
+            <NumberTicker value={totalVencimento} delay={90} duration={750} />
+          </p>
         </div>
         <div className="glass-panel rounded-xl border p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] sm:text-xs text-slate-400">Edições & Cad.</span>
             <CheckCircle2 className="size-4 shrink-0 text-emerald-400" />
           </div>
-          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-emerald-300" data-testid="auditoria-kpi-edicoes">{totalEdicoes}</p>
+          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-emerald-300" data-testid="auditoria-kpi-edicoes">
+            <NumberTicker value={totalEdicoes} delay={140} duration={750} />
+          </p>
         </div>
         <div className="glass-panel rounded-xl border p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[11px] sm:text-xs text-slate-400">Deslig. / Reat.</span>
             <UserMinus className="size-4 shrink-0 text-red-400" />
           </div>
-          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-red-300" data-testid="auditoria-kpi-deslig">{totalDesligReat}</p>
+          <p className="mt-1.5 sm:mt-2 num font-heading text-xl sm:text-2xl font-bold text-red-300" data-testid="auditoria-kpi-deslig">
+            <NumberTicker value={totalDesligReat} delay={190} duration={750} />
+          </p>
         </div>
       </div>
 

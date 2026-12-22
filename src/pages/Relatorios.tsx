@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import FieldSelect from "@/components/FieldSelect";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiGet } from "@/lib/api";
@@ -154,7 +155,12 @@ export default function Relatorios() {
             <div className="min-w-0">
               <h3 className="font-heading text-base sm:text-lg font-bold text-white" data-testid="report-title">{r?.titulo ?? TIPOS.find((t) => t.id === tipo)?.label}</h3>
               <p className="text-xs text-slate-400">{r?.descricao}</p>
-              {r && <p className="mt-1 text-[11px] text-slate-500">Filtros: {r.filtros} · Gerado em {r.gerado_em} · {r.linhas.length} linha(s)</p>}
+              {r && (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Filtros: {r.filtros} · Gerado em {r.gerado_em} ·{" "}
+                  <NumberTicker value={r.linhas.length} triggerKey={`${tipo}-${statusFiltro}`} duration={650} className="font-semibold text-slate-300" /> linha(s)
+                </p>
+              )}
             </div>
             <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
               <button

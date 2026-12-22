@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
@@ -104,7 +105,12 @@ function CrudTab({ title, rows, fields, endpoint, invalidateKey, canEdit, canDel
   return (
     <section className="glass-panel rounded-xl border" data-testid={`${testId}-tab`}>
       <div className="flex flex-col gap-2.5 border-b border-white/[0.08] p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:p-4">
-        <h3 className="font-heading font-bold text-white">{title} <span className="num text-sm text-slate-500">({rows.length})</span></h3>
+        <h3 className="font-heading font-bold text-white">
+          {title}{" "}
+          <span className="num text-sm text-slate-500">
+            (<NumberTicker value={rows.length} triggerKey={testId} duration={650} />)
+          </span>
+        </h3>
         <div className="flex w-full gap-2 sm:w-auto">
           <Input placeholder="Filtrar" value={filtro} onChange={(e) => setFiltro(e.target.value)} className="h-9 sm:h-8 flex-1 sm:w-48 border-white/[0.10] bg-[#060B15]/75" data-testid={`${testId}-filter`} />
           {canEdit && <Button size="sm" className="h-9 sm:h-8 shrink-0 bg-blue-600 hover:bg-blue-700" onClick={() => open(null, true)} data-testid={`${testId}-add-button`}><Plus className="size-4" /> Adicionar</Button>}

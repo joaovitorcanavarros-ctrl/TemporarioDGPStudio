@@ -9,9 +9,8 @@ import {
 import { Navigate, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 import { useMutation } from "@tanstack/react-query";
-import { AlertCircle, Eye, EyeOff, HelpCircle, Lock, ShieldCheck, UserPlus } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, HelpCircle, Loader2, LogIn, ShieldCheck, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ShinyButton } from "@/components/ui/shiny-button";
 import {
   Dialog,
   DialogContent,
@@ -21,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ShinyButton } from "@/components/ui/shiny-button";
 import { apiPost } from "@/lib/api";
 import { loginWithGoogle, logoutFirebase } from "@/lib/firebase";
 import { errMsg } from "@/lib/format";
@@ -36,6 +36,29 @@ import { useSystemEntry } from "@/components/SystemEntrySplash";
 import { cn } from "@/lib/utils";
 
 const GMAIL_DOMAIN_REGEX = /@(gmail|googlemail)\.com$/i;
+
+function GoogleIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+      />
+    </svg>
+  );
+}
 
 export default function Login() {
   const me = useMe();
@@ -85,11 +108,13 @@ export default function Login() {
     logoScaleRaw.set(1);
   };
 
-  // Efeito 3D suave e profissional ao passar o cursor no card "Acessar Sistema"
+  // Efeito 3D suave e brilho acompanhando o cursor no card
   const cardTiltRef = useRef<HTMLDivElement>(null);
+  const cardSurfaceRef = useRef<HTMLDivElement>(null);
   const cardTiltTarget = useRef({ rx: 0, ry: 0 });
   const cardTiltCurrent = useRef({ rx: 0, ry: 0 });
   const cardTiltRaf = useRef<number | null>(null);
+  const [cardHovered, setCardHovered] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -132,13 +157,22 @@ export default function Login() {
 
   const handleCardMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const px = Math.max(-0.5, Math.min(0.5, (event.clientX - rect.left) / Math.max(1, rect.width) - 0.5));
-    const py = Math.max(-0.5, Math.min(0.5, (event.clientY - rect.top) / Math.max(1, rect.height) - 0.5));
-    cardTiltTarget.current = { rx: -py * 8.5, ry: px * 8.5 };
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    if (cardSurfaceRef.current) {
+      cardSurfaceRef.current.style.setProperty("--mx", `${x.toFixed(1)}px`);
+      cardSurfaceRef.current.style.setProperty("--my", `${y.toFixed(1)}px`);
+    }
+    setCardHovered(true);
+    if (reduceMotion) return;
+    const px = Math.max(-0.5, Math.min(0.5, x / Math.max(1, rect.width) - 0.5));
+    const py = Math.max(-0.5, Math.min(0.5, y / Math.max(1, rect.height) - 0.5));
+    cardTiltTarget.current = { rx: -py * 5.2, ry: px * 5.2 };
     runCardTiltLoop();
   };
 
   const handleCardMouseLeave = () => {
+    setCardHovered(false);
     cardTiltTarget.current = { rx: 0, ry: 0 };
     runCardTiltLoop();
   };
@@ -346,10 +380,10 @@ export default function Login() {
     signupChecking;
 
   return (
-    <div className="relative grid min-h-screen lg:grid-cols-[1.15fr_1fr] bg-black overflow-hidden">
+    <div className="relative grid min-h-screen lg:grid-cols-[1.15fr_1fr] bg-[#03060C] overflow-hidden">
       {/* 1. LADO ESQUERDO: Apresentação e Identidade Institucional */}
-      <section className="relative z-10 hidden overflow-hidden lg:flex lg:flex-col lg:justify-between p-12 xl:p-16 bg-black">
-        {/* Imagem de fundo do bombeiro com blur mais acentuado e gradiente transicionando suavemente para o preto absoluto */}
+      <section className="relative z-10 hidden overflow-hidden lg:flex lg:flex-col lg:justify-between p-12 xl:p-16 bg-[#050A14]">
+        {/* Imagem de fundo do bombeiro com blur e gradiente institucional */}
         <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
           <img
             src="/assets/aistudio/download_7723d736.jpg"
@@ -360,10 +394,10 @@ export default function Login() {
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(to right, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.44) 48%, rgba(0,0,0,0.88) 82%, #000000 100%)",
+                "linear-gradient(to right, rgba(5,10,20,0.28) 0%, rgba(5,10,20,0.52) 48%, rgba(3,6,12,0.92) 84%, #03060C 100%)",
             }}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/55" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#03060C]/85 via-transparent to-[#03060C]/60" />
         </div>
 
         {/* Top Header: Logo CBMMT com fade-in e slide-up suave */}
@@ -389,31 +423,31 @@ export default function Login() {
             className="size-20 sm:size-24 lg:size-[104px] shrink-0 cursor-pointer select-none will-change-transform drop-shadow-[0_8px_24px_rgba(220,38,38,0.58)] hover:drop-shadow-[0_14px_32px_rgba(220,38,38,0.72)] transition-[filter] duration-300"
             data-testid="login-logo"
           />
-          <span className="font-heading text-3xl sm:text-4xl font-black tracking-wider text-white">
+          <span className="font-heading text-3xl sm:text-4xl font-extrabold tracking-wider text-white">
             CBMMT
           </span>
-          <div className="h-10 sm:h-12 w-px bg-white/40 self-center" />
-          <div className="leading-tight text-white/95 text-left">
-            <p className="text-xs sm:text-sm font-normal tracking-wide">Corpo de Bombeiros</p>
-            <p className="text-xs sm:text-sm font-normal tracking-wide">Militar de Mato Grosso</p>
+          <div className="h-10 sm:h-12 w-px bg-white/35 self-center" />
+          <div className="leading-tight text-slate-200 text-left">
+            <p className="text-xs sm:text-sm font-medium tracking-wide">Corpo de Bombeiros</p>
+            <p className="text-xs sm:text-sm font-medium tracking-wide">Militar de Mato Grosso</p>
           </div>
         </motion.div>
 
-        {/* Central Content: Hierarquia Tipográfica com Animações Escalonadas */}
+        {/* Central Content */}
         <div className="relative z-10 max-w-lg py-6 sm:py-8">
           <motion.p
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-            className="mb-2.5 sm:mb-3 text-sm sm:text-base font-semibold tracking-wide text-[#3B82F6]"
+            className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-blue-400"
           >
-            Diretoria de Gestão de Pessoas
+            Diretoria de Gestão de Pessoas · DGP
           </motion.p>
           <motion.h1
             initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="font-heading text-3xl sm:text-4xl lg:text-[2.65rem] font-extrabold leading-[1.12] tracking-tight text-white"
+            className="font-heading text-3xl sm:text-4xl xl:text-[2.6rem] font-extrabold leading-[1.14] tracking-tight text-white"
           >
             Gerenciamento de<br />
             Bombeiros Militares<br />
@@ -427,7 +461,7 @@ export default function Login() {
                 ? { duration: 0 }
                 : { duration: 0.5, delay: 0.28, ease: [0.16, 1, 0.3, 1] }
             }
-            className="mt-4 sm:mt-5 max-w-md font-sans text-xs sm:text-sm leading-[1.8] text-slate-300/85 font-normal"
+            className="mt-4 sm:mt-5 max-w-md text-sm sm:text-[15px] leading-[1.75] text-slate-300"
           >
             <span>Controle integrado de </span>
             <RotatingText
@@ -438,7 +472,7 @@ export default function Login() {
               highlightColor="#182335"
               staggerFrom="last"
               staggerDuration={0.038}
-              mainClassName="mx-1 inline-flex items-baseline align-baseline rounded-md border border-blue-500/35 px-2 py-[1px] font-sans text-xs sm:text-sm font-semibold leading-snug tracking-normal shadow-sm"
+              mainClassName="mx-1 inline-flex items-baseline align-baseline rounded-md border border-blue-500/35 px-2 py-[1px] font-heading text-xs sm:text-[13px] font-bold leading-snug tracking-normal text-white shadow-sm"
               splitLevelClassName="overflow-hidden"
               rotationInterval={3800}
               blur={6}
@@ -448,25 +482,24 @@ export default function Login() {
           </motion.p>
         </div>
 
-        {/* Bottom Footer: Selo de Segurança com Fade-in e Slide-up Suave */}
+        {/* Bottom Footer: Selo de Segurança */}
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.46, ease: [0.16, 1, 0.3, 1] }}
           className="relative z-10"
         >
-          <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-1.5 text-[11px] sm:text-xs text-emerald-300 backdrop-blur-md shadow-sm">
+          <div className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-1.5 text-xs font-medium text-emerald-300 backdrop-blur-md shadow-sm">
             <ShieldCheck className="size-3.5 shrink-0 text-emerald-400" />
-            <span className="font-normal tracking-wide text-emerald-200/90">
+            <span className="tracking-wide text-emerald-200/90">
               Acesso seguro com auditoria de operações
             </span>
           </div>
         </motion.div>
       </section>
 
-      {/* 2. LADO DIREITO: Painel de Login sobre preto absoluto */}
-      <section className="relative z-10 flex items-center justify-center p-6 sm:p-10 overflow-y-auto bg-black">
-
+      {/* 2. LADO DIREITO: Painel de Login */}
+      <section className="relative z-10 flex items-center justify-center p-6 sm:p-10 overflow-y-auto bg-[radial-gradient(ellipse_at_top_right,rgba(37,99,235,0.12),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(185,28,28,0.10),transparent_50%),#03060C]">
         <AnimatePresence mode="wait">
           {pendingOtpSignup ? (
             <GlassyOtpCard
@@ -479,315 +512,315 @@ export default function Login() {
           ) : (
             <motion.div
               key="login-auth-card"
-              initial={reduceMotion ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 12, scale: 0.99 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduceMotion ? undefined : { opacity: 0, y: -12, scale: 0.985 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
               onMouseMove={handleCardMouseMove}
               onMouseLeave={handleCardMouseLeave}
               className="relative z-10 w-full max-w-md"
             >
-              <div
-                ref={cardTiltRef}
-                className="relative"
-              >
+              <div ref={cardTiltRef} className="relative will-change-transform">
                 <div
-                  className="relative space-y-6 rounded-2xl border border-white/[0.10] bg-[#0B1220] p-8 sm:p-9 shadow-[0_32px_84px_rgba(0,0,0,0.88)]"
+                  ref={cardSurfaceRef}
+                  className="relative overflow-hidden space-y-6 rounded-2xl border border-white/[0.15] bg-gradient-to-br from-[#0E182D]/78 via-[#0A1324]/74 to-[#190911]/78 p-7 sm:p-9 shadow-[0_32px_84px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl ring-1 ring-white/10"
                   data-testid="login-form"
                 >
-          {/* Card Header */}
-          <div>
-            <h2 className="font-heading text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              {mode === "login" ? "Acessar Sistema" : "Criar Nova Conta"}
-            </h2>
-            <p className="mt-1.5 text-sm text-slate-400">
-              {mode === "login"
-                ? "Conecte-se com sua conta ou credenciais."
-                : "Cadastre-se para acessar o sistema corporativo."}
-            </p>
-          </div>
-
-          {/* Seletor de Abas: Duas abas de texto simples lado a lado com borda ativa */}
-          <div className="flex border-b border-slate-700/60 pb-px gap-8">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
-                setErro("");
-              }}
-              className={cn(
-                "pb-2.5 text-sm font-semibold transition-all duration-150 relative",
-                mode === "login"
-                  ? "text-white border-b-2 border-blue-500 font-bold"
-                  : "text-slate-500 hover:text-slate-300 border-b-2 border-transparent"
-              )}
-              data-testid="tab-login"
-            >
-              Entrar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setErro("");
-              }}
-              className={cn(
-                "pb-2.5 text-sm font-semibold transition-all duration-150 relative",
-                mode === "signup"
-                  ? "text-white border-b-2 border-blue-500 font-bold"
-                  : "text-slate-500 hover:text-slate-300 border-b-2 border-transparent"
-              )}
-              data-testid="tab-signup"
-            >
-              Criar Conta
-            </button>
-          </div>
-
-          {/* Botão Social Google Oficial exibido apenas na aba Entrar (evita confirmação pelo celular do Google no cadastro) */}
-          {mode === "login" && (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={handleGoogleLogin}
-                disabled={isPending}
-                className="h-11 w-full rounded-xl border border-white/[0.12] bg-white/[0.06] hover:bg-white/[0.11] hover:border-white/25 text-slate-100 flex items-center justify-center gap-3 transition-all duration-150 shadow-sm"
-                data-testid="google-login-button"
-              >
-                <svg className="size-4 shrink-0" viewBox="0 0 24 24">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
+                  {/* Reflexo de luz sutil seguindo o cursor */}
+                  <div
+                    aria-hidden="true"
+                    className={cn(
+                      "pointer-events-none absolute inset-0 transition-opacity duration-500",
+                      cardHovered ? "opacity-100" : "opacity-0"
+                    )}
+                    style={{
+                      background:
+                        "radial-gradient(360px circle at var(--mx, -999px) var(--my, -999px), rgba(59, 130, 246, 0.14), transparent 65%)",
+                    }}
                   />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.35 24 12 24z"
+
+                  {/* Linha de reflexo na borda superior */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
                   />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.98 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.35 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                  />
-                </svg>
-                <span className="text-sm font-medium">
-                  {googleLoading || googleMut.isPending ? "Conectando ao Google..." : "Entrar com Google (Gmail)"}
-                </span>
-              </Button>
 
-              {/* Divisor Fino e Centralizado (transparente sobre o vidro) */}
-              <div className="flex items-center gap-3 py-0.5">
-                <div className="h-px flex-1 bg-white/[0.12]" />
-                <span className="text-xs tracking-normal text-slate-400">
-                  ou com e-mail e senha
-                </span>
-                <div className="h-px flex-1 bg-white/[0.12]" />
-              </div>
-            </>
-          )}
+                  {/* Card Header */}
+                  <div className="relative z-10">
+                    <h2 className="font-heading text-2xl font-extrabold tracking-tight text-white">
+                      {mode === "login" ? "Acessar Sistema" : "Criar Nova Conta"}
+                    </h2>
+                    <p className="mt-1.5 text-sm text-slate-400">
+                      {mode === "login"
+                        ? "Conecte-se com sua conta Google ou credenciais."
+                        : "Cadastre-se para acessar o sistema corporativo."}
+                    </p>
+                  </div>
 
-          {/* Formulários */}
-          {mode === "login" ? (
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
-              {/* Campo E-mail */}
-              <div className="space-y-1.5">
-                <Label htmlFor="email" className="text-xs font-semibold text-slate-200">
-                  E-mail
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  autoComplete="username"
-                  placeholder="usuario@cbmmt.mt.gov.br ou gmail"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-11 rounded-xl border-white/10 bg-[#090F1B] px-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
-                  data-testid="login-email-input"
-                />
-              </div>
+                  {/* Seletor de Abas */}
+                  <div className="relative z-10 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-[#040812]/65 p-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("login");
+                        setErro("");
+                      }}
+                      className={cn(
+                        "rounded-lg py-2 text-xs font-semibold transition-all duration-200 cursor-pointer",
+                        mode === "login"
+                          ? "bg-blue-600 text-white shadow-md shadow-blue-600/25"
+                          : "text-slate-400 hover:text-slate-200"
+                      )}
+                      data-testid="tab-login"
+                    >
+                      Entrar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode("signup");
+                        setErro("");
+                      }}
+                      className={cn(
+                        "rounded-lg py-2 text-xs font-semibold transition-all duration-200 cursor-pointer",
+                        mode === "signup"
+                          ? "bg-blue-600 text-white shadow-md shadow-blue-600/25"
+                          : "text-slate-400 hover:text-slate-200"
+                      )}
+                      data-testid="tab-signup"
+                    >
+                      Criar Conta
+                    </button>
+                  </div>
 
-              {/* Campo Senha com Ícone de Olho */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="senha" className="text-xs font-semibold text-slate-200">
-                    Senha
-                  </Label>
-                </div>
-                <div className="relative">
-                  <Input
-                    id="senha"
-                    type={showSenha ? "text" : "password"}
-                    autoComplete="current-password"
-                    placeholder="••••••••"
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                    className="h-11 rounded-xl border-white/10 bg-[#090F1B] pl-3.5 pr-11 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
-                    data-testid="login-password-input"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSenha((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors p-1"
-                    title={showSenha ? "Ocultar senha" : "Exibir senha"}
-                    aria-label={showSenha ? "Ocultar senha" : "Exibir senha"}
-                  >
-                    {showSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
-                </div>
-                {/* Link Esqueceu a Senha alinhado à direita */}
-                <div className="flex justify-end pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => setForgotModalOpen(true)}
-                    className="text-xs font-medium text-blue-400 hover:text-blue-300 hover:underline transition-colors"
-                    data-testid="forgot-password-link"
-                  >
-                    Esqueceu a senha?
-                  </button>
-                </div>
-              </div>
+                  {/* Formulários */}
+                  {mode === "login" ? (
+                    <div className="relative z-10 space-y-5">
+                      {/* Botão Entrar com Google acima do formulário */}
+                      <button
+                        type="button"
+                        onClick={handleGoogleLogin}
+                        disabled={isPending}
+                        className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-sm font-semibold text-white transition-all hover:bg-white/[0.11] hover:border-white/25 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+                        data-testid="google-login-button"
+                      >
+                        {googleLoading || googleMut.isPending ? (
+                          <Loader2 className="size-4 animate-spin text-slate-300" />
+                        ) : (
+                          <GoogleIcon className="size-4 shrink-0" />
+                        )}
+                        <span>
+                          {googleLoading || googleMut.isPending
+                            ? "Conectando com Google..."
+                            : "Entrar com Google"}
+                        </span>
+                      </button>
 
-              {erro && (
-                <div
-                  className="flex items-start gap-2 rounded-xl bg-red-500/10 border border-red-500/20 px-3.5 py-2.5 text-xs text-red-300 animate-rise"
-                  data-testid="login-error"
-                >
-                  <AlertCircle className="size-4 shrink-0 mt-0.5 text-red-400" />
-                  <span>{erro}</span>
-                </div>
-              )}
+                      {/* Divisor */}
+                      <div className="flex items-center gap-3">
+                        <div className="h-px flex-1 bg-white/10" />
+                        <span className="text-[11px] font-medium text-slate-400">
+                          ou entre com e-mail e senha
+                        </span>
+                        <div className="h-px flex-1 bg-white/10" />
+                      </div>
 
-              {/* Botão de Ação Principal com animação e cor ShinyButton */}
-              <ShinyButton
-                type="submit"
-                className="flex h-11 w-full items-center justify-center rounded-xl px-4 py-0 text-sm font-semibold"
-                disabled={isPending}
-                data-testid="login-submit-button"
-              >
-                <Lock className="size-4 shrink-0" />
-                {loginMut.isPending ? "Entrando..." : "Entrar"}
-              </ShinyButton>
-            </form>
-          ) : (
-            <form onSubmit={handleSignupSubmit} className="space-y-3.5">
-              <div className="space-y-1">
-                <Label htmlFor="signup-nome" className="text-xs font-semibold text-slate-200">
-                  Nome completo
-                </Label>
-                <Input
-                  id="signup-nome"
-                  type="text"
-                  placeholder="Ex.: João Silva"
-                  value={nome}
-                  onChange={(e) => setNome(e.target.value)}
-                  className="h-10 rounded-xl border-white/10 bg-[#090F1B] px-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
-                  data-testid="signup-name-input"
-                />
-              </div>
+                      <form onSubmit={handleLoginSubmit} className="space-y-4">
+                        {/* Campo E-mail */}
+                        <div className="space-y-1.5">
+                          <Label htmlFor="email" className="text-xs font-medium text-slate-300">
+                            E-mail
+                          </Label>
+                          <Input
+                            id="email"
+                            type="email"
+                            autoComplete="username"
+                            placeholder="usuario@cbmmt.mt.gov.br"
+                            value={email}
+                            onChange={(e) => setEmail(e.target.value)}
+                            className="h-11 rounded-xl border-white/12 bg-[#040812]/70 px-3.5 text-sm text-white placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
+                            data-testid="login-email-input"
+                          />
+                        </div>
 
-              <div className="space-y-1">
-                <Label htmlFor="signup-email" className="text-xs font-semibold text-slate-200">
-                  E-mail
-                </Label>
-                <Input
-                  id="signup-email"
-                  type="email"
-                  placeholder="seu.email@gmail.com ou institucional"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-10 rounded-xl border-white/10 bg-[#090F1B] px-3.5 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
-                  data-testid="signup-email-input"
-                />
-                {GMAIL_DOMAIN_REGEX.test(email.trim()) && (
-                  <p className="pt-0.5 text-[11px] text-blue-300/90">
-                    Enviaremos um código de 4 dígitos para confirmar este Gmail.
-                  </p>
-                )}
-              </div>
+                        {/* Campo Senha com Ícone de Olho */}
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <Label htmlFor="senha" className="text-xs font-medium text-slate-300">
+                              Senha
+                            </Label>
+                            <button
+                              type="button"
+                              onClick={() => setForgotModalOpen(true)}
+                              className="text-xs font-medium text-blue-400 hover:text-blue-300 hover:underline transition-colors cursor-pointer"
+                              data-testid="forgot-password-link"
+                            >
+                              Esqueceu a senha?
+                            </button>
+                          </div>
+                          <div className="relative">
+                            <Input
+                              id="senha"
+                              type={showSenha ? "text" : "password"}
+                              autoComplete="current-password"
+                              placeholder="••••••••"
+                              value={senha}
+                              onChange={(e) => setSenha(e.target.value)}
+                              className="h-11 rounded-xl border-white/12 bg-[#040812]/70 pl-3.5 pr-11 text-sm text-white placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
+                              data-testid="login-password-input"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowSenha((prev) => !prev)}
+                              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors p-1 cursor-pointer"
+                              title={showSenha ? "Ocultar senha" : "Exibir senha"}
+                              aria-label={showSenha ? "Ocultar senha" : "Exibir senha"}
+                            >
+                              {showSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                            </button>
+                          </div>
+                        </div>
 
-              <div className="space-y-1">
-                <Label htmlFor="signup-senha" className="text-xs font-semibold text-slate-200">
-                  Senha
-                </Label>
-                <div className="relative">
-                  <Input
-                    id="signup-senha"
-                    type={showSenha ? "text" : "password"}
-                    placeholder="Mínimo de 6 caracteres"
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                    className="h-10 rounded-xl border-white/10 bg-[#090F1B] pl-3.5 pr-11 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
-                    data-testid="signup-password-input"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSenha((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors p-1"
-                    title={showSenha ? "Ocultar senha" : "Exibir senha"}
-                    aria-label={showSenha ? "Ocultar senha" : "Exibir senha"}
-                  >
-                    {showSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
-                </div>
-              </div>
+                        {erro && (
+                          <div
+                            className="flex items-start gap-2 rounded-xl bg-red-500/15 border border-red-500/30 px-3.5 py-2.5 text-xs text-red-200 animate-rise"
+                            data-testid="login-error"
+                          >
+                            <AlertCircle className="size-4 shrink-0 mt-0.5 text-red-400" />
+                            <span>{erro}</span>
+                          </div>
+                        )}
 
-              <div className="space-y-1">
-                <Label htmlFor="signup-confirma" className="text-xs font-semibold text-slate-200">
-                  Confirmar senha
-                </Label>
-                <div className="relative">
-                  <Input
-                    id="signup-confirma"
-                    type={showConfirmaSenha ? "text" : "password"}
-                    placeholder="Repita a senha"
-                    value={confirmaSenha}
-                    onChange={(e) => setConfirmaSenha(e.target.value)}
-                    className="h-10 rounded-xl border-white/10 bg-[#090F1B] pl-3.5 pr-11 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
-                    data-testid="signup-password-confirm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmaSenha((prev) => !prev)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 transition-colors p-1"
-                    title={showConfirmaSenha ? "Ocultar senha" : "Exibir senha"}
-                    aria-label={showConfirmaSenha ? "Ocultar senha" : "Exibir senha"}
-                  >
-                    {showConfirmaSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                  </button>
-                </div>
-              </div>
+                        {/* Botão Principal com ShinyButton (efeito de luz na borda) */}
+                        <ShinyButton
+                          type="submit"
+                          className="flex h-11 w-full items-center justify-center rounded-xl px-4 py-0 text-sm font-semibold"
+                          disabled={isPending}
+                          data-testid="login-submit-button"
+                        >
+                          <LogIn className="size-4 shrink-0" />
+                          <span>{loginMut.isPending ? "Entrando..." : "Entrar"}</span>
+                        </ShinyButton>
+                      </form>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleSignupSubmit} className="relative z-10 space-y-3.5">
+                      <div className="space-y-1">
+                        <Label htmlFor="signup-nome" className="text-xs font-medium text-slate-300">
+                          Nome completo
+                        </Label>
+                        <Input
+                          id="signup-nome"
+                          type="text"
+                          placeholder="Ex.: João Silva"
+                          value={nome}
+                          onChange={(e) => setNome(e.target.value)}
+                          className="h-10 rounded-xl border-white/12 bg-[#040812]/70 px-3.5 text-sm text-white placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
+                          data-testid="signup-name-input"
+                        />
+                      </div>
 
-              {erro && (
-                <div
-                  className="flex items-start gap-2 rounded-xl bg-red-500/10 border border-red-500/20 px-3.5 py-2.5 text-xs text-red-300 animate-rise"
-                  data-testid="login-error"
-                >
-                  <AlertCircle className="size-4 shrink-0 mt-0.5 text-red-400" />
-                  <span>{erro}</span>
-                </div>
-              )}
+                      <div className="space-y-1">
+                        <Label htmlFor="signup-email" className="text-xs font-medium text-slate-300">
+                          E-mail
+                        </Label>
+                        <Input
+                          id="signup-email"
+                          type="email"
+                          placeholder="usuario@cbmmt.mt.gov.br"
+                          value={email}
+                          onChange={(e) => setEmail(e.target.value)}
+                          className="h-10 rounded-xl border-white/12 bg-[#040812]/70 px-3.5 text-sm text-white placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
+                          data-testid="signup-email-input"
+                        />
+                        {GMAIL_DOMAIN_REGEX.test(email.trim()) && (
+                          <p className="pt-0.5 text-xs font-medium text-blue-400">
+                            Enviaremos um código de 4 dígitos para confirmar este Gmail.
+                          </p>
+                        )}
+                      </div>
 
-              <ShinyButton
-                type="submit"
-                className="flex h-11 w-full items-center justify-center rounded-xl px-4 py-0 text-sm font-semibold"
-                disabled={isPending}
-                data-testid="signup-submit-button"
-              >
-                <UserPlus className="size-4 shrink-0" />
-                <span>
-                  {signupChecking
-                    ? "Verificando e-mail..."
-                    : signupMut.isPending
-                    ? "Criando conta..."
-                    : GMAIL_DOMAIN_REGEX.test(email.trim())
-                    ? "Enviar código de 4 dígitos"
-                    : "Criar minha conta"}
-                </span>
-              </ShinyButton>
-            </form>
-          )}
+                      <div className="space-y-1">
+                        <Label htmlFor="signup-senha" className="text-xs font-medium text-slate-300">
+                          Senha
+                        </Label>
+                        <div className="relative">
+                          <Input
+                            id="signup-senha"
+                            type={showSenha ? "text" : "password"}
+                            placeholder="Mínimo de 6 caracteres"
+                            value={senha}
+                            onChange={(e) => setSenha(e.target.value)}
+                            className="h-10 rounded-xl border-white/12 bg-[#040812]/70 pl-3.5 pr-11 text-sm text-white placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
+                            data-testid="signup-password-input"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowSenha((prev) => !prev)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors p-1 cursor-pointer"
+                            title={showSenha ? "Ocultar senha" : "Exibir senha"}
+                            aria-label={showSenha ? "Ocultar senha" : "Exibir senha"}
+                          >
+                            {showSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label htmlFor="signup-confirma" className="text-xs font-medium text-slate-300">
+                          Confirmar senha
+                        </Label>
+                        <div className="relative">
+                          <Input
+                            id="signup-confirma"
+                            type={showConfirmaSenha ? "text" : "password"}
+                            placeholder="Repita a senha"
+                            value={confirmaSenha}
+                            onChange={(e) => setConfirmaSenha(e.target.value)}
+                            className="h-10 rounded-xl border-white/12 bg-[#040812]/70 pl-3.5 pr-11 text-sm text-white placeholder:text-slate-500 focus-visible:border-blue-500 focus-visible:ring-2 focus-visible:ring-blue-500/25 transition-all"
+                            data-testid="signup-password-confirm"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowConfirmaSenha((prev) => !prev)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors p-1 cursor-pointer"
+                            title={showConfirmaSenha ? "Ocultar senha" : "Exibir senha"}
+                            aria-label={showConfirmaSenha ? "Ocultar senha" : "Exibir senha"}
+                          >
+                            {showConfirmaSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      {erro && (
+                        <div
+                          className="flex items-start gap-2 rounded-xl bg-red-500/15 border border-red-500/30 px-3.5 py-2.5 text-xs text-red-200 animate-rise"
+                          data-testid="login-error"
+                        >
+                          <AlertCircle className="size-4 shrink-0 mt-0.5 text-red-400" />
+                          <span>{erro}</span>
+                        </div>
+                      )}
+
+                      <ShinyButton
+                        type="submit"
+                        className="flex h-11 w-full items-center justify-center rounded-xl px-4 py-0 text-sm font-semibold"
+                        disabled={isPending}
+                        data-testid="signup-submit-button"
+                      >
+                        <UserPlus className="size-4 shrink-0" />
+                        <span>
+                          {signupChecking
+                            ? "Verificando e-mail..."
+                            : signupMut.isPending
+                            ? "Criando conta..."
+                            : GMAIL_DOMAIN_REGEX.test(email.trim())
+                            ? "Enviar código de 4 dígitos"
+                            : "Criar minha conta"}
+                        </span>
+                      </ShinyButton>
+                    </form>
+                  )}
                 </div>
               </div>
             </motion.div>
@@ -797,14 +830,14 @@ export default function Login() {
 
       {/* Modal Dialog: Esqueceu a Senha */}
       <Dialog open={forgotModalOpen} onOpenChange={setForgotModalOpen}>
-        <DialogContent className="glass-dialog max-w-md rounded-2xl border p-6 text-slate-100">
+        <DialogContent className="glass-dialog max-w-md rounded-2xl border p-6 text-slate-200">
           <DialogHeader>
             <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-blue-500/15 ring-1 ring-blue-500/30">
+              <div className="grid size-10 place-items-center rounded-xl bg-blue-500/15 ring-1 ring-blue-500/35">
                 <HelpCircle className="size-5 text-blue-400" />
               </div>
               <div>
-                <DialogTitle className="text-base font-bold text-white">
+                <DialogTitle className="font-heading text-lg font-bold text-white">
                   Recuperação de Acesso
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-400">
@@ -815,14 +848,18 @@ export default function Login() {
           </DialogHeader>
 
           <div className="space-y-3.5 py-3 text-xs leading-relaxed text-slate-300">
-            <div className="rounded-xl border border-blue-500/20 bg-blue-500/10 p-3 text-blue-200">
-              <strong className="block font-semibold mb-1">Acesso via Google (Gmail institucional):</strong>
-              Se a sua conta foi conectada via Google, você não precisa de senha. Basta clicar em{" "}
-              <strong>"Entrar com Google (Gmail)"</strong> na tela inicial.
+            <div className="rounded-xl border border-blue-500/25 bg-blue-500/10 p-3 text-slate-200">
+              <strong className="block font-semibold text-white mb-1">
+                Acesso via Google (Gmail institucional):
+              </strong>
+              Se a sua conta foi conectada via Google, você não precisa de senha. Basta clicar no
+              botão <strong className="text-white">Entrar com Google</strong> na tela inicial.
             </div>
 
-            <div className="rounded-xl border border-white/5 bg-[#162032] p-3 text-slate-300">
-              <strong className="block font-semibold text-white mb-1">Contas locais (E-mail e Senha):</strong>
+            <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-slate-300">
+              <strong className="block font-semibold text-white mb-1">
+                Contas locais (E-mail e Senha):
+              </strong>
               A redefinição de senhas de operadores locais é gerenciada pela Diretoria de Gestão de Pessoas (DGP). Solicite ao administrador responsável para redefinir temporariamente o seu acesso na aba de Configurações e Usuários.
             </div>
           </div>
@@ -831,7 +868,7 @@ export default function Login() {
             <Button
               type="button"
               onClick={() => setForgotModalOpen(false)}
-              className="rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs px-5 h-9"
+              className="rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-5 h-9"
             >
               Compreendi
             </Button>

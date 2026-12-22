@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type TouchEvent as ReactTouchEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { motion, useReducedMotion } from "motion/react";
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -10,6 +11,7 @@ import DrillSheet, { type Drill } from "@/components/DrillSheet";
 import FiltersBar from "@/components/FiltersBar";
 import { useSystemEntry } from "@/components/SystemEntrySplash";
 import { Button } from "@/components/ui/button";
+import { NumberTicker } from "@/components/ui/number-ticker";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiGet, apiPost } from "@/lib/api";
 import { fmtDate, fmtNum, qs } from "@/lib/format";
@@ -414,14 +416,17 @@ function DesligamentosGroupedChart({
   motivoKeys,
   motivoNome,
   desligView,
+  animate = true,
   onSelectBar,
 }: {
   rows: ChartRow[];
   motivoKeys: string[];
   motivoNome: (k: string) => string;
   desligView: string;
+  animate?: boolean;
   onSelectBar: (row: ChartRow, motivoKey?: string) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const [hoveredMotivo, setHoveredMotivo] = useState<string | null>(null);
   const [hoveredCargo, setHoveredCargo] = useState<string | null>(null);
   const [hoveredBar, setHoveredBar] = useState<{ groupKey: string; motivoKey: string } | null>(null);
@@ -505,11 +510,12 @@ function DesligamentosGroupedChart({
               {/* Groups (Consolidated Cargos or Years by Motivo) */}
               <div className="relative z-10 flex h-full items-end justify-around px-1.5 sm:px-6 gap-2 sm:gap-4">
                 {isCargoConsolidated
-                  ? cargoItems.map((item) => {
+                  ? cargoItems.map((item, idx) => {
                       const ratio = Math.min(1, item.valor / maxScale);
                       const barHeight = Math.max(8, Math.round(ratio * plotHeight));
                       const isDimmed = hoveredCargo !== null && hoveredCargo !== item.chave;
                       const isHighlighted = hoveredCargo === item.chave;
+                      const delaySec = Math.min(0.35, idx * 0.055);
 
                       return (
                         <div
@@ -525,7 +531,7 @@ function DesligamentosGroupedChart({
                               data-testid={`bar-cargo-${item.chave}`}
                               title={`${item.nome}: ${fmtNum(item.valor)} desligamentos`}
                               className={cn(
-                                "group/bar relative flex flex-col items-center justify-end focus:outline-none transition-all duration-200 cursor-pointer",
+                                "group/bar relative flex flex-col items-center justify-end focus:outline-none transition-opacity duration-200 cursor-pointer",
                                 isDimmed ? "opacity-35" : "opacity-100"
                               )}
                             >
@@ -540,16 +546,28 @@ function DesligamentosGroupedChart({
                                   boxShadow: isHighlighted ? `0 0 12px ${item.color}40` : undefined,
                                 }}
                               >
-                                {fmtNum(item.valor)}
+                                <NumberTicker
+                                  value={item.valor}
+                                  start={animate}
+                                  delay={Math.round(delaySec * 1000)}
+                                  duration={700}
+                                  triggerKey={desligView}
+                                />
                               </div>
 
-                              <div
+                              <motion.div
+                                initial={prefersReducedMotion ? false : { height: 0, opacity: 0.35 }}
+                                animate={animate ? { height: barHeight, opacity: 1 } : { height: 0, opacity: 0.35 }}
+                                transition={
+                                  prefersReducedMotion
+                                    ? { duration: 0 }
+                                    : { duration: 0.72, delay: delaySec, ease: [0.22, 1, 0.36, 1] }
+                                }
                                 className={cn(
-                                  "w-7 sm:w-11 md:w-12 rounded-t-md transition-all duration-200",
+                                  "w-7 sm:w-11 md:w-12 rounded-t-md transition-[filter,box-shadow] duration-200",
                                   isHighlighted && "brightness-110 ring-1 ring-white/40"
                                 )}
                                 style={{
-                                  height: `${barHeight}px`,
                                   background: `linear-gradient(180deg, ${item.color} 0%, ${item.color}CC 100%)`,
                                   boxShadow: `0 4px 14px -2px ${item.color}33`,
                                 }}
@@ -559,7 +577,7 @@ function DesligamentosGroupedChart({
                         </div>
                       );
                     })
-                  : rows.map((row) => {
+                  : rows.map((row, rowIdx) => {
                       const groupLabel = String(row.ano);
                       const activeBars = orderedMotivos
                         .map((m) => ({
@@ -575,7 +593,7 @@ function DesligamentosGroupedChart({
                         >
                           {/* Side-by-side columns container */}
                           <div className="flex h-full items-end justify-center gap-1.5 sm:gap-3.5 px-1 sm:px-2">
-                            {activeBars.map((bar) => {
+                            {activeBars.map((bar, barIdx) => {
                               const ratio = Math.min(1, bar.valor / maxScale);
                               const barHeight = Math.max(8, Math.round(ratio * plotHeight));
                               const isDimmed =
@@ -585,6 +603,7 @@ function DesligamentosGroupedChart({
                               const isHighlighted =
                                 hoveredMotivo === bar.chave ||
                                 (hoveredBar?.groupKey === groupLabel && hoveredBar?.motivoKey === bar.chave);
+                              const delaySec = Math.min(0.4, rowIdx * 0.07 + barIdx * 0.04);
 
                               return (
                                 <button
@@ -598,7 +617,7 @@ function DesligamentosGroupedChart({
                                   data-testid={`bar-${groupLabel}-${bar.chave}`}
                                   title={`${groupLabel} · ${bar.nome}: ${fmtNum(bar.valor)}`}
                                   className={cn(
-                                    "group/bar relative flex flex-col items-center justify-end focus:outline-none transition-all duration-200 cursor-pointer",
+                                    "group/bar relative flex flex-col items-center justify-end focus:outline-none transition-opacity duration-200 cursor-pointer",
                                     isDimmed ? "opacity-35" : "opacity-100"
                                   )}
                                 >
@@ -614,17 +633,29 @@ function DesligamentosGroupedChart({
                                       boxShadow: isHighlighted ? `0 0 12px ${bar.color}40` : undefined,
                                     }}
                                   >
-                                    {fmtNum(bar.valor)}
+                                    <NumberTicker
+                                      value={bar.valor}
+                                      start={animate}
+                                      delay={Math.round(delaySec * 1000)}
+                                      duration={700}
+                                      triggerKey={desligView}
+                                    />
                                   </div>
 
                                   {/* Column Bar */}
-                                  <div
+                                  <motion.div
+                                    initial={prefersReducedMotion ? false : { height: 0, opacity: 0.35 }}
+                                    animate={animate ? { height: barHeight, opacity: 1 } : { height: 0, opacity: 0.35 }}
+                                    transition={
+                                      prefersReducedMotion
+                                        ? { duration: 0 }
+                                        : { duration: 0.72, delay: delaySec, ease: [0.22, 1, 0.36, 1] }
+                                    }
                                     className={cn(
-                                      "w-5 sm:w-8 md:w-9 rounded-t-md transition-all duration-200",
+                                      "w-5 sm:w-8 md:w-9 rounded-t-md transition-[filter,box-shadow] duration-200",
                                       isHighlighted && "brightness-110 ring-1 ring-white/40"
                                     )}
                                     style={{
-                                      height: `${barHeight}px`,
                                       background: `linear-gradient(180deg, ${bar.color} 0%, ${bar.color}CC 100%)`,
                                       boxShadow: `0 4px 14px -2px ${bar.color}33`,
                                     }}
@@ -736,12 +767,15 @@ function DesligamentosGroupedChart({
 function EfetivoCargoGroupedChart({
   rows,
   cats,
+  animate = true,
   onSelectBar,
 }: {
   rows: ChartRow[];
   cats: CountItem[];
+  animate?: boolean;
   onSelectBar: (row: ChartRow, cat: CountItem) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const [hoveredCat, setHoveredCat] = useState<string | null>(null);
   const [hoveredBar, setHoveredBar] = useState<{ ano: string; catKey: string } | null>(null);
 
@@ -801,7 +835,7 @@ function EfetivoCargoGroupedChart({
 
               {/* Groups by Year */}
               <div className="relative z-10 flex h-full items-end justify-around px-1.5 sm:px-4 gap-2 sm:gap-4">
-                {rows.map((row) => {
+                {rows.map((row, rowIdx) => {
                   const anoLabel = String(row.ano);
                   const activeBars = catMeta
                     .map((c) => ({
@@ -816,7 +850,7 @@ function EfetivoCargoGroupedChart({
                       className="flex h-full flex-1 flex-col items-center justify-end min-w-0"
                     >
                       <div className="flex h-full items-end justify-center gap-1 sm:gap-2.5 px-0.5 sm:px-1">
-                        {activeBars.map((bar) => {
+                        {activeBars.map((bar, barIdx) => {
                           const ratio = Math.min(1, bar.valor / maxScale);
                           const barHeight = Math.max(8, Math.round(ratio * plotHeight));
                           const isDimmed =
@@ -826,6 +860,7 @@ function EfetivoCargoGroupedChart({
                           const isHighlighted =
                             hoveredCat === bar.chave ||
                             (hoveredBar?.ano === anoLabel && hoveredBar?.catKey === bar.chave);
+                          const delaySec = Math.min(0.42, rowIdx * 0.06 + barIdx * 0.035);
 
                           return (
                             <button
@@ -839,7 +874,7 @@ function EfetivoCargoGroupedChart({
                               data-testid={`efetivo-bar-${anoLabel}-${bar.chave}`}
                               title={`${anoLabel} · ${bar.nome}: ${fmtNum(bar.valor)}`}
                               className={cn(
-                                "group/bar relative flex flex-col items-center justify-end focus:outline-none transition-all duration-200 cursor-pointer",
+                                "group/bar relative flex flex-col items-center justify-end focus:outline-none transition-opacity duration-200 cursor-pointer",
                                 isDimmed ? "opacity-35" : "opacity-100"
                               )}
                             >
@@ -855,17 +890,28 @@ function EfetivoCargoGroupedChart({
                                   boxShadow: isHighlighted ? `0 0 12px ${bar.color}40` : undefined,
                                 }}
                               >
-                                {fmtNum(bar.valor)}
+                                <NumberTicker
+                                  value={bar.valor}
+                                  start={animate}
+                                  delay={Math.round(delaySec * 1000)}
+                                  duration={700}
+                                />
                               </div>
 
                               {/* Column Bar */}
-                              <div
+                              <motion.div
+                                initial={prefersReducedMotion ? false : { height: 0, opacity: 0.35 }}
+                                animate={animate ? { height: barHeight, opacity: 1 } : { height: 0, opacity: 0.35 }}
+                                transition={
+                                  prefersReducedMotion
+                                    ? { duration: 0 }
+                                    : { duration: 0.72, delay: delaySec, ease: [0.22, 1, 0.36, 1] }
+                                }
                                 className={cn(
-                                  "w-4 sm:w-7 md:w-8 rounded-t-md transition-all duration-200",
+                                  "w-4 sm:w-7 md:w-8 rounded-t-md transition-[filter,box-shadow] duration-200",
                                   isHighlighted && "brightness-110 ring-1 ring-white/40"
                                 )}
                                 style={{
-                                  height: `${barHeight}px`,
                                   background: `linear-gradient(180deg, ${bar.color} 0%, ${bar.color}CC 100%)`,
                                   boxShadow: `0 4px 14px -2px ${bar.color}33`,
                                 }}
@@ -941,12 +987,15 @@ function EfetivoCargoGroupedChart({
 function EfetivoUbmStyledChart({
   items,
   ubmAll,
+  animate = true,
   onSelectUbm,
 }: {
   items: CountItem[];
   ubmAll: boolean;
+  animate?: boolean;
   onSelectUbm: (item: CountItem) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const barColor = "#3B82F6";
 
@@ -960,9 +1009,10 @@ function EfetivoUbmStyledChart({
     <div className="flex flex-col select-none" data-testid="efetivo-ubm-styled-chart">
       {/* Mobile: stacked 2-line bars so UBM names never truncate and bars get full width */}
       <div className={cn("sm:hidden space-y-2", ubmAll && "max-h-[460px] overflow-y-auto pr-1")}>
-        {items.map((item) => {
+        {items.map((item, idx) => {
           const ratio = Math.min(1, item.total / maxScale);
           const widthPct = Math.max(4, Math.round(ratio * 100));
+          const delaySec = Math.min(0.45, idx * 0.035);
           return (
             <button
               key={item.chave}
@@ -977,14 +1027,20 @@ function EfetivoUbmStyledChart({
                   className="shrink-0 rounded-md border px-2 py-0.5 num text-[11px] font-bold text-white"
                   style={{ backgroundColor: "#162234", borderColor: `${barColor}88` }}
                 >
-                  {fmtNum(item.total)}
+                  <NumberTicker value={item.total} start={animate} delay={Math.round(delaySec * 1000)} duration={700} />
                 </span>
               </div>
               <div className="h-2 w-full overflow-hidden rounded-full bg-[#1E2C42]/70">
-                <div
+                <motion.div
+                  initial={prefersReducedMotion ? false : { width: "0%" }}
+                  animate={animate ? { width: `${widthPct}%` } : { width: "0%" }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0 }
+                      : { duration: 0.72, delay: delaySec, ease: [0.22, 1, 0.36, 1] }
+                  }
                   className="h-full rounded-full"
                   style={{
-                    width: `${widthPct}%`,
                     background: `linear-gradient(90deg, ${barColor}CC 0%, ${barColor} 100%)`,
                   }}
                 />
@@ -998,11 +1054,12 @@ function EfetivoUbmStyledChart({
       <div className="hidden sm:block">
         <div className={cn("relative", ubmAll && "max-h-[520px] overflow-y-auto pr-1")}>
           <div className="relative space-y-2 py-1">
-            {items.map((item) => {
+            {items.map((item, idx) => {
               const ratio = Math.min(1, item.total / maxScale);
               const widthPct = Math.max(3, Math.round(ratio * 100));
               const isDimmed = hoveredKey !== null && hoveredKey !== item.chave;
               const isHighlighted = hoveredKey === item.chave;
+              const delaySec = Math.min(0.45, idx * 0.032);
 
               return (
                 <button
@@ -1028,25 +1085,31 @@ function EfetivoUbmStyledChart({
                   <div className="relative flex flex-1 items-center pr-12">
                     {/* Subtle background track */}
                     <div className="pointer-events-none absolute inset-y-0 left-0 right-12 flex justify-between">
-                      {xTicks.map((t, idx) => (
+                      {xTicks.map((t, tickIdx) => (
                         <div
                           key={t}
                           className={cn(
                             "h-full border-l",
-                            idx === 0 ? "border-[#263854]" : "border-[#1E2C42]/60 border-dashed"
+                            tickIdx === 0 ? "border-[#263854]" : "border-[#1E2C42]/60 border-dashed"
                           )}
                         />
                       ))}
                     </div>
 
                     {/* Bar */}
-                    <div
+                    <motion.div
+                      initial={prefersReducedMotion ? false : { width: "0%", opacity: 0.4 }}
+                      animate={animate ? { width: `${widthPct}%`, opacity: 1 } : { width: "0%", opacity: 0.4 }}
+                      transition={
+                        prefersReducedMotion
+                          ? { duration: 0 }
+                          : { duration: 0.72, delay: delaySec, ease: [0.22, 1, 0.36, 1] }
+                      }
                       className={cn(
-                        "relative z-10 h-5 rounded-r-md transition-all duration-200",
+                        "relative z-10 h-5 rounded-r-md transition-[filter,box-shadow] duration-200",
                         isHighlighted && "brightness-110 ring-1 ring-white/40"
                       )}
                       style={{
-                        width: `${widthPct}%`,
                         background: `linear-gradient(90deg, ${barColor}CC 0%, ${barColor} 100%)`,
                         boxShadow: `0 2px 10px -2px ${barColor}44`,
                       }}
@@ -1064,7 +1127,7 @@ function EfetivoUbmStyledChart({
                         boxShadow: isHighlighted ? `0 0 12px ${barColor}40` : undefined,
                       }}
                     >
-                      {fmtNum(item.total)}
+                      <NumberTicker value={item.total} start={animate} delay={Math.round(delaySec * 1000)} duration={700} />
                     </div>
                   </div>
                 </button>
@@ -1108,12 +1171,15 @@ function EfetivoUbmStyledChart({
 function DistribuicaoStyledChart({
   items,
   distView,
+  animate = true,
   onSelectSlice,
 }: {
   items: CountItem[];
   distView: string;
+  animate?: boolean;
   onSelectSlice: (item: CountItem) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined" ? window.matchMedia("(max-width: 639px)").matches : false
@@ -1196,7 +1262,7 @@ function DistribuicaoStyledChart({
         {/* Center Donut Total Label */}
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className={cn("num font-extrabold text-white", isMobile ? "text-2xl" : "text-3xl")}>
-            {fmtNum(totalGeral)}
+            <NumberTicker value={totalGeral} start={animate} triggerKey={distView} duration={800} />
           </span>
           <span className="mt-0.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Ativos
@@ -1204,7 +1270,7 @@ function DistribuicaoStyledChart({
         </div>
 
         <ResponsiveContainer width="100%" height={chartHeight}>
-          <PieChart>
+          <PieChart key={`${distView}-${animate ? "on" : "off"}`}>
             <Pie
               data={enriched}
               dataKey="total"
@@ -1216,6 +1282,10 @@ function DistribuicaoStyledChart({
               paddingAngle={3}
               stroke="#0A1221"
               strokeWidth={2}
+              isAnimationActive={animate && !prefersReducedMotion}
+              animationBegin={60}
+              animationDuration={850}
+              animationEasing="ease-out"
               className="cursor-pointer focus:outline-none"
               labelLine={false}
               label={isMobile ? false : renderCustomLabel}
@@ -1253,7 +1323,7 @@ function DistribuicaoStyledChart({
         className="mt-3 grid grid-cols-1 gap-1.5 border-t border-white/[0.08] pt-3.5 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-x-5 sm:gap-y-3 sm:pt-4 sm:px-2"
         data-testid="distribuicao-legend"
       >
-        {enriched.map((x) => {
+        {enriched.map((x, idx) => {
           const active = hoveredKey === x.chave;
           const pct = totalGeral > 0 ? Math.round((x.total / totalGeral) * 100) : 0;
           return (
@@ -1291,7 +1361,7 @@ function DistribuicaoStyledChart({
                     borderColor: `${x.color}77`,
                   }}
                 >
-                  {fmtNum(x.total)}
+                  <NumberTicker value={x.total} start={animate} delay={idx * 40} triggerKey={distView} duration={700} />
                 </span>
               </span>
             </button>
@@ -1305,19 +1375,23 @@ function DistribuicaoStyledChart({
 function EvolucaoStyledChart({
   rows,
   evoView,
+  animate = true,
   onSelectInclusoes,
   onSelectDesligamentos,
 }: {
   rows: ChartRow[];
   evoView: string;
+  animate?: boolean;
   onSelectInclusoes: (row: ChartRow) => void;
   onSelectDesligamentos: (row: ChartRow) => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [displayMode, setDisplayMode] = useState<"chart" | "table">("chart");
 
   const n = rows.length;
   const isAnual = evoView === "anual";
+  const evoAnimKey = `${evoView}-${displayMode}-${n}`;
 
   const totalInc = rows.reduce((acc, r) => acc + Number(r.inclusoes || 0), 0);
   const totalDesl = rows.reduce((acc, r) => acc + Number(r.desligamentos || 0), 0);
@@ -1375,23 +1449,29 @@ function EvolucaoStyledChart({
         <div className="grid w-full grid-cols-3 gap-1.5 sm:flex-1 sm:gap-2 sm:min-w-[260px]">
           <div className="rounded-lg border border-emerald-500/25 bg-[#060B15]/68 px-2 py-1.5 sm:px-2.5 sm:py-2">
             <p className="truncate text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-400">Inclusões</p>
-            <p className="num mt-0.5 text-sm sm:text-base font-bold text-emerald-400">+{fmtNum(totalInc)}</p>
+            <p className="num mt-0.5 text-sm sm:text-base font-bold text-emerald-400">
+              <NumberTicker value={totalInc} prefix="+" start={animate} triggerKey={evoView} duration={750} />
+            </p>
           </div>
           <div className="rounded-lg border border-red-500/25 bg-[#060B15]/68 px-2 py-1.5 sm:px-2.5 sm:py-2">
             <p className="truncate text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-400">Desligam.</p>
-            <p className="num mt-0.5 text-sm sm:text-base font-bold text-red-400">-{fmtNum(totalDesl)}</p>
+            <p className="num mt-0.5 text-sm sm:text-base font-bold text-red-400">
+              <NumberTicker value={totalDesl} prefix="-" start={animate} triggerKey={evoView} duration={750} />
+            </p>
           </div>
           <div className="rounded-lg border border-blue-500/25 bg-[#060B15]/68 px-2 py-1.5 sm:px-2.5 sm:py-2">
             <p className="truncate text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-400">Efetivo</p>
             <div className="mt-0.5 flex flex-wrap items-baseline gap-1">
-              <span className="num text-sm sm:text-base font-bold text-blue-300">{fmtNum(efetivoAtual)}</span>
+              <span className="num text-sm sm:text-base font-bold text-blue-300">
+                <NumberTicker value={efetivoAtual} start={animate} triggerKey={evoView} duration={800} />
+              </span>
               <span
                 className={cn(
                   "num text-[10px] sm:text-[11px] font-semibold",
                   saldoTotal >= 0 ? "text-emerald-400" : "text-red-400"
                 )}
               >
-                ({saldoTotal >= 0 ? `+${fmtNum(saldoTotal)}` : fmtNum(saldoTotal)})
+                (<NumberTicker value={saldoTotal} prefix={saldoTotal >= 0 ? "+" : ""} start={animate} triggerKey={evoView} duration={800} />)
               </span>
             </div>
           </div>
@@ -1557,9 +1637,24 @@ function EvolucaoStyledChart({
                           <stop offset="0%" stopColor="#60A5FA" stopOpacity={0.32} />
                           <stop offset="100%" stopColor="#60A5FA" stopOpacity={0.0} />
                         </linearGradient>
+                        <clipPath id="evolucaoRevealClip" clipPathUnits="userSpaceOnUse">
+                          <motion.rect
+                            key={evoAnimKey}
+                            x={0}
+                            y={-20}
+                            height={140}
+                            initial={prefersReducedMotion ? false : { width: 0 }}
+                            animate={animate ? { width: 1000 } : { width: 0 }}
+                            transition={
+                              prefersReducedMotion
+                                ? { duration: 0 }
+                                : { duration: 0.9, ease: [0.22, 1, 0.36, 1] }
+                            }
+                          />
+                        </clipPath>
                       </defs>
                       {linePoints.length > 1 && (
-                        <>
+                        <g clipPath="url(#evolucaoRevealClip)">
                           <polygon points={areaStr} fill="url(#evolucaoEfetivoGrad)" />
                           <polyline
                             points={polylineStr}
@@ -1570,7 +1665,7 @@ function EvolucaoStyledChart({
                             strokeLinejoin="round"
                             strokeLinecap="round"
                           />
-                        </>
+                        </g>
                       )}
                     </svg>
 
@@ -1583,18 +1678,25 @@ function EvolucaoStyledChart({
                       const isHovered = activeIdx === i;
                       const isDimmed = activeIdx !== null && activeIdx !== i;
                       const showLabel = isAnual || rows.length <= 6 || isEdge || changed || isHovered;
+                      const dotDelay = linePoints.length > 1 ? (i / (linePoints.length - 1)) * 0.65 : 0;
 
                       return (
-                        <div
-                          key={getLabel(rows[i])}
+                        <motion.div
+                          key={`${evoAnimKey}-${getLabel(rows[i])}`}
+                          initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.45 }}
+                          animate={animate ? { opacity: isDimmed ? 0.4 : 1, scale: 1 } : { opacity: 0, scale: 0.45 }}
+                          transition={
+                            prefersReducedMotion
+                              ? { duration: 0 }
+                              : { duration: 0.32, delay: dotDelay, ease: [0.22, 1, 0.36, 1] }
+                          }
                           onMouseEnter={() => setHoveredIdx(i)}
                           onMouseLeave={() => setHoveredIdx(null)}
                           onClick={() => setHoveredIdx((prev) => (prev === i ? null : i))}
                           style={{ left: `${p.leftPct}%`, top: `${p.y}%` }}
                           className={cn(
-                            "absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer transition-opacity duration-150",
-                            isHovered && "z-30",
-                            isDimmed && "opacity-40"
+                            "absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer",
+                            isHovered && "z-30"
                           )}
                         >
                           {showLabel && (
@@ -1617,7 +1719,7 @@ function EvolucaoStyledChart({
                                 : "size-2 bg-blue-400"
                             )}
                           />
-                        </div>
+                        </motion.div>
                       );
                     })}
                   </div>
@@ -1673,10 +1775,11 @@ function EvolucaoStyledChart({
                         const deslH = desl > 0 ? Math.max(8, Math.round((desl / movMaxScale) * barPlotHeight)) : 0;
                         const isColHovered = activeIdx === i;
                         const isColDimmed = activeIdx !== null && activeIdx !== i;
+                        const barDelay = rows.length > 1 ? Math.min(0.45, (i / (rows.length - 1)) * 0.42) : 0;
 
                         return (
                           <div
-                            key={getLabel(r)}
+                            key={`${evoAnimKey}-${getLabel(r)}`}
                             onMouseEnter={() => setHoveredIdx(i)}
                             onMouseLeave={() => setHoveredIdx(null)}
                             className={cn(
@@ -1703,16 +1806,22 @@ function EvolucaoStyledChart({
                                       : "text-[10px] font-bold text-emerald-300 group-hover/inc:text-white"
                                   )}
                                 >
-                                  {fmtNum(inc)}
+                                  <NumberTicker value={inc} start={animate} delay={Math.round(barDelay * 1000)} duration={650} triggerKey={evoAnimKey} />
                                 </span>
-                                <div
+                                <motion.div
+                                  initial={prefersReducedMotion ? false : { height: 0, opacity: 0.35 }}
+                                  animate={animate ? { height: incH, opacity: 1 } : { height: 0, opacity: 0.35 }}
+                                  transition={
+                                    prefersReducedMotion
+                                      ? { duration: 0 }
+                                      : { duration: 0.68, delay: barDelay, ease: [0.22, 1, 0.36, 1] }
+                                  }
                                   className={cn(
-                                    "rounded-t transition-all duration-150",
+                                    "rounded-t transition-[filter,box-shadow,transform] duration-150",
                                     isAnual ? "w-7 sm:w-9" : "w-3 sm:w-3.5",
                                     "bg-gradient-to-t from-emerald-600 to-emerald-400 group-hover/inc:brightness-110",
                                     isColHovered && "brightness-[1.15] shadow-[0_0_12px_rgba(16,185,129,0.5)] scale-x-110"
                                   )}
-                                  style={{ height: `${incH}px` }}
                                 />
                               </button>
                             ) : (
@@ -1743,16 +1852,22 @@ function EvolucaoStyledChart({
                                       : "text-[10px] font-bold text-red-300 group-hover/desl:text-white"
                                   )}
                                 >
-                                  {fmtNum(desl)}
+                                  <NumberTicker value={desl} start={animate} delay={Math.round((barDelay + 0.04) * 1000)} duration={650} triggerKey={evoAnimKey} />
                                 </span>
-                                <div
+                                <motion.div
+                                  initial={prefersReducedMotion ? false : { height: 0, opacity: 0.35 }}
+                                  animate={animate ? { height: deslH, opacity: 1 } : { height: 0, opacity: 0.35 }}
+                                  transition={
+                                    prefersReducedMotion
+                                      ? { duration: 0 }
+                                      : { duration: 0.68, delay: barDelay + 0.04, ease: [0.22, 1, 0.36, 1] }
+                                  }
                                   className={cn(
-                                    "rounded-t transition-all duration-150",
+                                    "rounded-t transition-[filter,box-shadow,transform] duration-150",
                                     isAnual ? "w-7 sm:w-9" : "w-3 sm:w-3.5",
                                     "bg-gradient-to-t from-red-600 to-red-400 group-hover/desl:brightness-110",
                                     isColHovered && "brightness-[1.15] shadow-[0_0_12px_rgba(239,68,68,0.5)] scale-x-110"
                                   )}
-                                  style={{ height: `${deslH}px` }}
                                 />
                               </button>
                             ) : (
@@ -1898,7 +2013,7 @@ export default function Dashboard() {
       ...(d?.deslig_por_cargo ?? []).flatMap((r) => Object.keys(r).filter((k) => !["categoria", "nome", "total"].includes(k))),
     ])
   );
-  const v = (n: number | undefined) => (d ? fmtNum(n ?? 0) : "—");
+  const prefersReducedMotion = useReducedMotion();
   const ubm = (d?.por_ubm ?? []).slice(0, ubmAll ? undefined : 12);
 
   const CAT_ICON: Record<string, LucideIcon> = { AUXILIAR: Shield, CONDUTOR: Truck, TEC_ENFERMAGEM: Activity, ENFERMEIRO: HeartPulse, MEDICO: Stethoscope };
@@ -1925,6 +2040,10 @@ export default function Dashboard() {
         : hasEnteredWithSplashRef.current
           ? "settled"
           : "default";
+
+  const canAnimate = entryMode !== "hidden";
+  const v = (n: number | undefined, delayMs = 0) =>
+    d ? <NumberTicker value={n ?? 0} delay={delayMs} start={canAnimate} duration={800} /> : "—";
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -1981,7 +2100,7 @@ export default function Dashboard() {
 
       <div className="space-y-2.5 sm:space-y-3">
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-3 xl:grid-cols-5">
-          <Kpi id="ativos" label="Temporários ativos" value={v(d?.kpis.ativos)} icon={UserCheck} tone="green"
+          <Kpi id="ativos" label="Temporários ativos" value={v(d?.kpis.ativos, 40)} icon={UserCheck} tone="green"
             sub={hasPeriod ? (tipoData === "desligamento" ? "Filtro por desligamento" : `${tipoDataCurto} · ${periodoTxt}`) : `Efetivo em ${fmtDate(ref)}`}
             className="col-span-2 md:col-span-1"
             entryMode={entryMode} entryDelayMs={205}
@@ -1992,7 +2111,7 @@ export default function Dashboard() {
               subtitle: drillSubtitle,
               params: { ...base, status: "ATIVO", ...periodDrillParams },
             })} />
-          <Kpi id="desligamentos" label="Distratos / desligamentos" value={v(d?.kpis.desligamentos_periodo)} icon={UserMinus} tone="red"
+          <Kpi id="desligamentos" label="Distratos / desligamentos" value={v(d?.kpis.desligamentos_periodo, 80)} icon={UserMinus} tone="red"
             sub={hasPeriod ? `${tipoDataCurto} · ${periodoTxt}` : periodoTxt}
             entryMode={entryMode} entryDelayMs={240}
             isHighlighted={hoveredKpi === "desligamentos"} isDimmed={hoveredKpi !== null && hoveredKpi !== "desligamentos"}
@@ -2003,7 +2122,7 @@ export default function Dashboard() {
               params: { ...deslParams, status: "DESLIGADO" },
               variant: "desligados",
             })} />
-          <Kpi id="top-ubm" label="UBM DE MAIOR EFETIVO" value={d ? fmtNum(d.kpis.top_ubm_total) : "—"} icon={Building2} tone="blue"
+          <Kpi id="top-ubm" label="UBM DE MAIOR EFETIVO" value={v(d?.kpis.top_ubm_total, 120)} icon={Building2} tone="blue"
             sub={d?.kpis.top_ubm_nome ? (hasPeriod ? `${d.kpis.top_ubm_nome} · ${tipoDataCurto}` : d.kpis.top_ubm_nome) : "—"}
             entryMode={entryMode} entryDelayMs={275}
             isHighlighted={hoveredKpi === "top-ubm"} isDimmed={hoveredKpi !== null && hoveredKpi !== "top-ubm"}
@@ -2019,7 +2138,7 @@ export default function Dashboard() {
               },
               variant: isDesligadosView ? "desligados" : "geral",
             })} />
-          <Kpi id="contratos-a-vencer" label="Contratos a vencer" value={v(d?.kpis.a_vencer)} icon={Clock} tone="amber"
+          <Kpi id="contratos-a-vencer" label="Contratos a vencer" value={v(d?.kpis.a_vencer, 160)} icon={Clock} tone="amber"
             sub={hasPeriod ? `Próximos ${d?.alerta_dias ?? "—"}d · ${tipoDataCurto}` : `Próximos ${d?.alerta_dias ?? "—"} dias`}
             entryMode={entryMode} entryDelayMs={310}
             isHighlighted={hoveredKpi === "contratos-a-vencer"} isDimmed={hoveredKpi !== null && hoveredKpi !== "contratos-a-vencer"}
@@ -2029,7 +2148,7 @@ export default function Dashboard() {
               subtitle: drillSubtitle,
               params: { ...base, status: "ATIVO", venc: "a_vencer", ...periodDrillParams },
             })} />
-          <Kpi id="sub-judice" label="Militares sub judice" value={v(d?.kpis.sub_judice)} icon={Scale} tone="amber"
+          <Kpi id="sub-judice" label="Militares sub judice" value={v(d?.kpis.sub_judice, 200)} icon={Scale} tone="amber"
             sub={hasPeriod ? `${tipoDataCurto} · ${periodoTxt}` : isDesligadosView ? "Desligados sub judice" : `Ativos em ${fmtDate(ref)}`}
             entryMode={entryMode} entryDelayMs={345}
             isHighlighted={hoveredKpi === "sub-judice"} isDimmed={hoveredKpi !== null && hoveredKpi !== "sub-judice"}
@@ -2056,7 +2175,7 @@ export default function Dashboard() {
                 ? "Desligados no cargo"
                 : "Ativos no cargo";
             return (
-              <Kpi key={c.chave} id={catId} label={c.nome} value={fmtNum(c.total)} icon={CAT_ICON[c.chave] ?? Briefcase} tone={CAT_TONE[c.chave] ?? "sky"} sub={catSub}
+              <Kpi key={c.chave} id={catId} label={c.nome} value={<NumberTicker value={c.total} delay={80 + idx * 45} start={canAnimate} duration={800} />} icon={CAT_ICON[c.chave] ?? Briefcase} tone={CAT_TONE[c.chave] ?? "sky"} sub={catSub}
                 className={isOddLast ? "col-span-2 md:col-span-1" : undefined}
                 entryMode={entryMode} entryDelayMs={290 + idx * 35}
                 isHighlighted={hoveredKpi === catId} isDimmed={hoveredKpi !== null && hoveredKpi !== catId}
@@ -2083,6 +2202,7 @@ export default function Dashboard() {
             <EfetivoCargoGroupedChart
               rows={d.efetivo_cargo_ano}
               cats={cats}
+              animate={canAnimate}
               onSelectBar={(row, c) => {
                 const yearIni = `${row.ano}-01-01`;
                 const yearFim = `${row.ano}-12-31`;
@@ -2126,10 +2246,12 @@ export default function Dashboard() {
           }>
           {d && (desligView === "ano" ? d.deslig_por_ano.length : d.deslig_por_cargo.length) ? (
             <DesligamentosGroupedChart
+              key={desligView}
               rows={desligView === "ano" ? d.deslig_por_ano : d.deslig_por_cargo}
               motivoKeys={motivoKeys}
               motivoNome={motivoNome}
               desligView={desligView}
+              animate={canAnimate}
               onSelectBar={(row, k) => {
                 if (desligView === "cargo" || !k) {
                   setDrill({
@@ -2184,6 +2306,7 @@ export default function Dashboard() {
             <EfetivoUbmStyledChart
               items={ubm}
               ubmAll={ubmAll}
+              animate={canAnimate}
               onSelectUbm={(p) =>
                 setDrill({
                   title: `${p.nome} — ${isDesligadosView ? "desligados" : "ativos"}`,
@@ -2212,6 +2335,7 @@ export default function Dashboard() {
             <EvolucaoStyledChart
               rows={evoView === "mensal" ? d.evolucao_mensal : d.evolucao_anual}
               evoView={evoView}
+              animate={canAnimate}
               onSelectInclusoes={(r) => {
                 const mes = String(r.mes || "");
                 const [y, mm] = mes.split("-").map(Number);
@@ -2253,6 +2377,7 @@ export default function Dashboard() {
             <DistribuicaoStyledChart
               items={distView === "cargo" ? d.dist_categoria : d.dist_edital}
               distView={distView}
+              animate={canAnimate}
               onSelectSlice={(p) =>
                 setDrill({
                   title: `${p.nome} — ${isDesligadosView ? "desligados" : "ativos"}`,
@@ -2275,7 +2400,11 @@ export default function Dashboard() {
           {d ? (
             <div className="h-[210px] w-full sm:h-[280px]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={d.faixas_vencimento} margin={{ top: 8, left: -14, right: 6 }}>
+                <AreaChart
+                  key={`faixas-${canAnimate ? "on" : "off"}`}
+                  data={d.faixas_vencimento}
+                  margin={{ top: 8, left: -14, right: 6 }}
+                >
                   <defs>
                     <linearGradient id="gv" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#F59E0B" stopOpacity={0.4} /><stop offset="100%" stopColor="#F59E0B" stopOpacity={0} /></linearGradient>
                   </defs>
@@ -2283,7 +2412,16 @@ export default function Dashboard() {
                   <XAxis dataKey="faixa" {...axis} />
                   <YAxis {...axis} allowDecimals={false} />
                   <Tooltip {...tooltipStyle} formatter={(x: number) => [fmtNum(x), "Contratos"]} />
-                  <Area type="monotone" dataKey="total" stroke="#F59E0B" fill="url(#gv)" strokeWidth={2}
+                  <Area
+                    type="monotone"
+                    dataKey="total"
+                    stroke="#F59E0B"
+                    fill="url(#gv)"
+                    strokeWidth={2}
+                    isAnimationActive={canAnimate && !prefersReducedMotion}
+                    animationBegin={80}
+                    animationDuration={900}
+                    animationEasing="ease-out"
                     activeDot={{ r: 6, className: "cursor-pointer", onClick: (_: unknown, ev: unknown) => {
                       const idx = (ev as { index?: number }).index;
                       const f = idx !== undefined ? d.faixas_vencimento[idx] : undefined;
@@ -2324,7 +2462,9 @@ export default function Dashboard() {
                   })}
                   className={cn("rounded-lg border bg-[#060B15]/55 px-2.5 py-2 text-left transition-colors hover:bg-white/[0.07]", i === 0 ? "border-red-500/35" : i === 1 ? "border-amber-500/35" : "border-white/[0.09]")}>
                   <p className="text-[10px] text-slate-400">{f.faixa}</p>
-                  <p className={cn("num text-lg font-bold", i === 0 ? "text-red-300" : i === 1 ? "text-amber-300" : "text-white")}>{fmtNum(f.total)}</p>
+                  <p className={cn("num text-lg font-bold", i === 0 ? "text-red-300" : i === 1 ? "text-amber-300" : "text-white")}>
+                    <NumberTicker value={f.total} delay={i * 50} start={canAnimate} duration={750} />
+                  </p>
                 </button>
               ))}
             </div>

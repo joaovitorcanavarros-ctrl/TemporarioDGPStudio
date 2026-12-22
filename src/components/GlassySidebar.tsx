@@ -322,7 +322,7 @@ export default function GlassySidebar({
         className="glass-bar pointer-events-none absolute inset-0 z-0 rounded-[inherit] border"
       />
 
-      {/* 1. CABEÇALHO E BOTÃO ALTERNADOR CIRCULAR BRANCO */}
+      {/* 1. CABEÇALHO E BOTÃO ALTERNADOR */}
       <div
         className={cn(
           "relative z-10 flex items-center pt-4 pb-3 transition-all duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
@@ -344,7 +344,7 @@ export default function GlassySidebar({
               src="/cbmmt-logo.png"
               alt="Emblema do Corpo de Bombeiros Militar de Mato Grosso"
               className={cn(
-                "size-9 object-contain drop-shadow",
+                "size-9 object-contain drop-shadow transition-opacity duration-200",
                 !mobileMode && isBrandLogoHidden && "opacity-0"
               )}
               data-testid="brand-logo"
@@ -372,10 +372,7 @@ export default function GlassySidebar({
         {/* Botão Circular Branco Alternador (Expand / Collapse) */}
         {!mobileMode && (
           <div
-            className={cn(
-              "relative z-40",
-              !isExpanded && " -right-5 absolute top-5"
-            )}
+            className={cn("relative z-40", !isExpanded && " -right-5 absolute top-5")}
             onMouseEnter={() => setToggleHover(true)}
             onMouseLeave={() => setToggleHover(false)}
           >
