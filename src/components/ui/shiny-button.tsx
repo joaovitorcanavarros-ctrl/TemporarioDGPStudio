@@ -102,7 +102,11 @@ export function ShinyButton({
     midEl.setAttribute("stroke-dasharray", `${midLen.toFixed(2)} ${(total - midLen).toFixed(2)}`);
     coreEl.setAttribute("stroke-dasharray", `${coreLen.toFixed(2)} ${(total - coreLen).toFixed(2)}`);
 
-    if (disabled) {
+    const reducedMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (disabled || reducedMotion) {
       haloEl.setAttribute("stroke-dashoffset", "0");
       midEl.setAttribute("stroke-dashoffset", (-midOffset).toFixed(2));
       coreEl.setAttribute("stroke-dashoffset", (-coreOffset).toFixed(2));
@@ -113,9 +117,29 @@ export function ShinyButton({
     }
 
     let rafId = 0;
+    let isVisible = true;
+    let lastDraw = 0;
+    const FRAME_MS = 1000 / 30;
     const startTime = performance.now();
 
+    const stop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
     const tick = (now: number) => {
+      if (document.hidden || !isVisible) {
+        rafId = 0;
+        return;
+      }
+
+      rafId = window.requestAnimationFrame(tick);
+
+      if (now - lastDraw < FRAME_MS) return;
+      lastDraw = now;
+
       const progress = ((now - startTime) % ORBIT_DURATION_MS) / ORBIT_DURATION_MS;
       const head = progress * total;
 
@@ -127,13 +151,43 @@ export function ShinyButton({
         const sheenX = -110 + progress * 270;
         sheenEl.style.transform = `translate3d(${sheenX.toFixed(2)}%, 0, 0)`;
       }
-
-      rafId = window.requestAnimationFrame(tick);
     };
 
-    rafId = window.requestAnimationFrame(tick);
+    const start = () => {
+      if (!rafId && !document.hidden && isVisible) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) stop();
+      else start();
+    };
+
+    const buttonEl = buttonRef.current;
+    const intersectionObserver =
+      typeof IntersectionObserver !== "undefined" && buttonEl
+        ? new IntersectionObserver(
+            (entries) => {
+              isVisible = Boolean(entries[0]?.isIntersecting);
+              if (isVisible) start();
+              else stop();
+            },
+            { threshold: 0.01 }
+          )
+        : null;
+
+    if (intersectionObserver && buttonEl) {
+      intersectionObserver.observe(buttonEl);
+    }
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    start();
+
     return () => {
-      window.cancelAnimationFrame(rafId);
+      stop();
+      intersectionObserver?.disconnect();
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, [hasMetrics, rw, rh, rx, disabled]);
 

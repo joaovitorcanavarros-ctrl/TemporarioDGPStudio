@@ -353,32 +353,31 @@ const state: CloudCacheState = {
 
 function rebuildSituacoesFromMilitares(militaresList: CloudCacheState["militares"] = state.militares) {
   const existingNonSynthetic = (state.situacoes || []).filter((s) => !s.id.startsWith("sit_cloud_"));
+  const manualDesligIds = new Set<string>();
+  for (const s of existingNonSynthetic) {
+    if (s.tipo === "DESLIGAMENTO") manualDesligIds.add(s.militar_id);
+  }
+  const motivosById = new Map(state.motivos.map((mt) => [mt.id, mt.nome]));
+  const usuariosById = new Map(state.usuarios.map((u) => [u.id, u.nome]));
   const syntheticDesligamentos: HistoricoSituacao[] = [];
 
   for (const m of militaresList) {
-    if (m.status === "DESLIGADO" && m.data_desligamento) {
-      const hasManualEvent = existingNonSynthetic.some(
-        (s) => s.militar_id === m.id && s.tipo === "DESLIGAMENTO"
-      );
-      if (!hasManualEvent) {
-        const motivoObj = state.motivos.find((mt) => mt.id === m.motivo_desligamento_id);
-        const criadorObj = state.usuarios.find((u) => u.id === (m.atualizado_por || m.criado_por));
-        const dtEfetiva = m.data_desligamento;
-        syntheticDesligamentos.push({
-          id: `sit_cloud_${m.id}`,
-          militar_id: m.id,
-          matricula: m.matricula,
-          nome_completo: m.nome_completo,
-          tipo: "DESLIGAMENTO",
-          data_efetiva: dtEfetiva,
-          motivo_nome: motivoObj?.nome || null,
-          documento: m.documento_desligamento || null,
-          justificativa: null,
-          observacoes: m.observacoes || null,
-          usuario_nome: criadorObj?.nome || "Sistema",
-          timestamp: m.atualizado_em || m.criado_em || `${dtEfetiva}T12:00:00Z`,
-        });
-      }
+    if (m.status === "DESLIGADO" && m.data_desligamento && !manualDesligIds.has(m.id)) {
+      const dtEfetiva = m.data_desligamento;
+      syntheticDesligamentos.push({
+        id: `sit_cloud_${m.id}`,
+        militar_id: m.id,
+        matricula: m.matricula,
+        nome_completo: m.nome_completo,
+        tipo: "DESLIGAMENTO",
+        data_efetiva: dtEfetiva,
+        motivo_nome: (m.motivo_desligamento_id ? motivosById.get(m.motivo_desligamento_id) : null) || null,
+        documento: m.documento_desligamento || null,
+        justificativa: null,
+        observacoes: m.observacoes || null,
+        usuario_nome: usuariosById.get(m.atualizado_por || m.criado_por) || "Sistema",
+        timestamp: m.atualizado_em || m.criado_em || `${dtEfetiva}T12:00:00Z`,
+      });
     }
   }
 
@@ -403,14 +402,20 @@ function upsertMilitaresInMemory(rawDocs: Array<Record<string, any>>): Militar[]
   if (!Array.isArray(rawDocs) || rawDocs.length === 0) return [];
   const hoje = getHoje();
   const alertaDias = state.config.alerta_dias || 30;
+  const lookup = buildCatalogLookup();
+  const indexById = new Map<string, number>();
+  for (let i = 0; i < state.militares.length; i++) {
+    indexById.set(state.militares[i].id, i);
+  }
   const updated: Militar[] = [];
+  const newItems: CloudCacheState["militares"] = [];
   let changed = false;
 
   for (const raw of rawDocs) {
     if (!raw?.id) continue;
     const sanitized = sanitizeMilitarRecord(raw);
-    const idx = state.militares.findIndex((m) => m.id === sanitized.id);
-    if (idx >= 0) {
+    const idx = indexById.get(sanitized.id);
+    if (idx !== undefined) {
       const current = state.militares[idx];
       if (
         current.atualizado_em === sanitized.atualizado_em &&
@@ -431,10 +436,14 @@ function upsertMilitaresInMemory(rawDocs: Array<Record<string, any>>): Militar[]
       state.militares[idx] = { ...current, ...sanitized };
       changed = true;
     } else {
-      state.militares.unshift(sanitized);
+      newItems.push(sanitized);
       changed = true;
     }
-    updated.push(enrichMilitar(sanitized, hoje, alertaDias));
+    updated.push(enrichMilitar(sanitized, hoje, alertaDias, lookup));
+  }
+
+  if (newItems.length > 0) {
+    state.militares.unshift(...newItems.reverse());
   }
 
   if (changed) {
@@ -831,22 +840,51 @@ function fmtDateTimeBr(iso: string | null | undefined): string {
   }
   const dt = new Date(s);
   if (!isNaN(dt.getTime())) {
-    const parts = new Intl.DateTimeFormat("pt-BR", {
-      timeZone: "America/Cuiaba",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).formatToParts(dt);
-    const get = (type: string) => parts.find((p) => p.type === type)?.value || "00";
-    return `${get("day")}/${get("month")}/${get("year")} às ${get("hour")}:${get("minute")}`;
+    const parts = CUIABA_DATETIME_FMT.formatToParts(dt);
+    let day = "00";
+    let month = "00";
+    let year = "0000";
+    let hour = "00";
+    let minute = "00";
+    for (const p of parts) {
+      if (p.type === "day") day = p.value;
+      else if (p.type === "month") month = p.value;
+      else if (p.type === "year") year = p.value;
+      else if (p.type === "hour") hour = p.value;
+      else if (p.type === "minute") minute = p.value;
+    }
+    return `${day}/${month}/${year} às ${hour}:${minute}`;
   }
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) {
     return `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)} às ${s.slice(11, 16)}`;
   }
   return s;
+}
+
+const CUIABA_DATETIME_FMT = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "America/Cuiaba",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+const ISO_DAY_NUM_CACHE = new Map<string, number>();
+const MS_PER_DAY = 86_400_000;
+
+function isoToDayNum(iso: string): number {
+  const cached = ISO_DAY_NUM_CACHE.get(iso);
+  if (cached !== undefined) return cached;
+  if (iso.length !== 10 || iso.charCodeAt(4) !== 45 || iso.charCodeAt(7) !== 45) return NaN;
+  const y = Number(iso.slice(0, 4));
+  const m = Number(iso.slice(5, 7));
+  const d = Number(iso.slice(8, 10));
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return NaN;
+  const dayNum = Math.round(Date.UTC(y, m - 1, d) / MS_PER_DAY);
+  if (ISO_DAY_NUM_CACHE.size < 4096) ISO_DAY_NUM_CACHE.set(iso, dayNum);
+  return dayNum;
 }
 
 export function getHoje(): string {
@@ -861,20 +899,20 @@ export function diasEntre(a: string | null | undefined, b: string | null | undef
   if (!a || !b) return 0;
   const cleanA = String(a).trim().slice(0, 10);
   const cleanB = String(b).trim().slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanA) || !/^\d{4}-\d{2}-\d{2}$/.test(cleanB)) return 0;
-  const da = new Date(cleanA + "T00:00:00Z");
-  const db = new Date(cleanB + "T00:00:00Z");
-  if (isNaN(da.getTime()) || isNaN(db.getTime())) return 0;
-  return Math.round((db.getTime() - da.getTime()) / (1000 * 60 * 60 * 24));
+  const da = isoToDayNum(cleanA);
+  const db = isoToDayNum(cleanB);
+  if (Number.isNaN(da) || Number.isNaN(db)) return 0;
+  return db - da;
 }
 
 function alertaContrato(
   m: { status: string; data_vencimento_contrato?: string | null },
   hoje: string,
-  alertaDias: number
+  alertaDias: number,
+  precomputedDias?: number
 ): "VENCIDO" | "A_VENCER" | null {
   if (m.status !== "ATIVO" || !m.data_vencimento_contrato) return null;
-  const dias = diasEntre(hoje, m.data_vencimento_contrato);
+  const dias = precomputedDias !== undefined ? precomputedDias : diasEntre(hoje, m.data_vencimento_contrato);
   if (dias < 0) return "VENCIDO";
   if (dias <= alertaDias) return "A_VENCER";
   return null;
@@ -947,26 +985,80 @@ function matchMatriculaFlexible(inputQuery: string, targetMatricula: string): bo
   return false;
 }
 
-function enrichMilitar(m: CloudCacheState["militares"][number], hoje: string, alertaDias: number): Militar {
-  const cargo = state.cargos.find((c) => c.id === m.cargo_id);
+interface CatalogLookup {
+  cargosById: Map<string, CloudCacheState["cargos"][number]>;
+  categoriasByCodigo: Map<string, CloudCacheState["categorias"][number]>;
+  lotacoesById: Map<string, CloudCacheState["lotacoes"][number]>;
+  crById: Map<string, CloudCacheState["comandos_regionais"][number]>;
+  editaisById: Map<string, CloudCacheState["editais"][number]>;
+  motivosById: Map<string, CloudCacheState["motivos"][number]>;
+  usuariosById: Map<string, CloudCacheState["usuarios"][number]>;
+}
+
+const INFERRED_CR_CACHE = new Map<string, string | null>();
+
+function getCachedInferredCrId(lotacaoNome?: string | null): string | null {
+  if (!lotacaoNome) return null;
+  if (INFERRED_CR_CACHE.has(lotacaoNome)) {
+    return INFERRED_CR_CACHE.get(lotacaoNome) ?? null;
+  }
+  const inferred = inferComandoRegionalIdByLotacaoNome(lotacaoNome);
+  INFERRED_CR_CACHE.set(lotacaoNome, inferred);
+  return inferred;
+}
+
+function buildCatalogLookup(): CatalogLookup {
+  return {
+    cargosById: new Map(state.cargos.map((c) => [c.id, c])),
+    categoriasByCodigo: new Map(state.categorias.map((c) => [c.codigo, c])),
+    lotacoesById: new Map(state.lotacoes.map((l) => [l.id, l])),
+    crById: new Map(state.comandos_regionais.map((cr) => [cr.id, cr])),
+    editaisById: new Map(state.editais.map((e) => [e.id, e])),
+    motivosById: new Map(state.motivos.map((mt) => [mt.id, mt])),
+    usuariosById: new Map(state.usuarios.map((u) => [u.id, u])),
+  };
+}
+
+function enrichMilitar(
+  m: CloudCacheState["militares"][number],
+  hoje: string,
+  alertaDias: number,
+  lookup?: CatalogLookup
+): Militar {
+  const cargo = lookup ? lookup.cargosById.get(m.cargo_id) : state.cargos.find((c) => c.id === m.cargo_id);
   const cat = cargo?.categoria || "OUTROS";
-  const categoria = state.categorias.find((c) => c.codigo === cat);
-  const lotacao = state.lotacoes.find((l) => l.id === m.lotacao_id);
+  const categoria = lookup ? lookup.categoriasByCodigo.get(cat) : state.categorias.find((c) => c.codigo === cat);
+  const lotacao = lookup ? lookup.lotacoesById.get(m.lotacao_id) : state.lotacoes.find((l) => l.id === m.lotacao_id);
   const rawComandoRegionalId =
     (m.comando_regional_id && m.comando_regional_id !== "cr_adm" ? m.comando_regional_id : null) ||
     (lotacao?.comando_regional_id && lotacao.comando_regional_id !== "cr_adm" ? lotacao.comando_regional_id : null) ||
-    inferComandoRegionalIdByLotacaoNome(lotacao?.nome) ||
+    getCachedInferredCrId(lotacao?.nome) ||
     null;
   const comandoRegional = rawComandoRegionalId
-    ? state.comandos_regionais.find((cr) => cr.id === rawComandoRegionalId)
+    ? lookup
+      ? lookup.crById.get(rawComandoRegionalId)
+      : state.comandos_regionais.find((cr) => cr.id === rawComandoRegionalId)
     : undefined;
   const comandoRegionalId = comandoRegional ? comandoRegional.id : null;
-  const edital = state.editais.find((e) => e.id === m.edital_id);
-  const motivo = state.motivos.find((mt) => mt.id === m.motivo_desligamento_id);
-  const criador = state.usuarios.find((u) => u.id === m.criado_por);
-  const atualizador = state.usuarios.find((u) => u.id === m.atualizado_por);
+  const edital = lookup ? lookup.editaisById.get(m.edital_id) : state.editais.find((e) => e.id === m.edital_id);
+  const motivo = m.motivo_desligamento_id
+    ? lookup
+      ? lookup.motivosById.get(m.motivo_desligamento_id)
+      : state.motivos.find((mt) => mt.id === m.motivo_desligamento_id)
+    : undefined;
+  const criador = m.criado_por_nome
+    ? undefined
+    : lookup
+      ? lookup.usuariosById.get(m.criado_por)
+      : state.usuarios.find((u) => u.id === m.criado_por);
+  const atualizador = m.atualizado_por_nome
+    ? undefined
+    : lookup
+      ? lookup.usuariosById.get(m.atualizado_por)
+      : state.usuarios.find((u) => u.id === m.atualizado_por);
 
   const infoContrato = getInfoContrato(m);
+  const diasParaVencer = diasEntre(hoje, m.data_vencimento_contrato);
 
   return {
     ...m,
@@ -985,8 +1077,8 @@ function enrichMilitar(m: CloudCacheState["militares"][number], hoje: string, al
     edital_nome: edital?.nome || "—",
     motivo_desligamento_nome: motivo?.nome || null,
     sub_judice: Boolean(m.sub_judice),
-    dias_para_vencer: diasEntre(hoje, m.data_vencimento_contrato),
-    alerta: alertaContrato(m, hoje, alertaDias),
+    dias_para_vencer: diasParaVencer,
+    alerta: alertaContrato(m, hoje, alertaDias, diasParaVencer),
     criado_por_nome: m.criado_por_nome || criador?.nome || "Sistema",
     atualizado_por_nome: m.atualizado_por_nome || atualizador?.nome || "Sistema",
     renovacao_contrato: infoContrato.renovado,
@@ -994,6 +1086,15 @@ function enrichMilitar(m: CloudCacheState["militares"][number], hoje: string, al
     ano_contrato_manual: Boolean(m.ano_contrato_manual),
     qtd_renovacoes: infoContrato.qtdRenovacoes,
   };
+}
+
+function enrichMilitaresList(
+  militaresList: CloudCacheState["militares"],
+  hoje: string,
+  alertaDias: number
+): Militar[] {
+  const lookup = buildCatalogLookup();
+  return militaresList.map((m) => enrichMilitar(m, hoje, alertaDias, lookup));
 }
 
 export async function logAudit(entry: {
@@ -1595,7 +1696,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
     const hasPeriod = Boolean(ini || fim);
     const ref = fim && fim < hoje ? fim : hoje;
 
-    let records = state.militares.map((m) => enrichMilitar(m, hoje, alertaDias));
+    let records = enrichMilitaresList(state.militares, hoje, alertaDias);
     if (categoria) records = records.filter((m) => m.categoria === categoria);
     if (cargo_id) records = records.filter((m) => m.cargo_id === cargo_id);
     if (lotacao_id) records = records.filter((m) => m.lotacao_id === lotacao_id);
@@ -1884,7 +1985,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
   if (pathname === "/militares" && method === "GET") {
     await sincronizarMilitaresComFirestore();
 
-    let list = state.militares.map((m) => enrichMilitar(m, hoje, alertaDias));
+    let list = enrichMilitaresList(state.militares, hoje, alertaDias);
 
     const q = searchParams.get("q");
     if (q) {
@@ -2710,7 +2811,7 @@ export async function handleBackendRequest<T>(method: string, path: string, body
     await sincronizarMilitaresComFirestore();
     const tipo = relMatch[1];
     const matriculaParam = searchParams.get("matricula");
-    let recs = state.militares.map((m) => enrichMilitar(m, hoje, alertaDias));
+    let recs = enrichMilitaresList(state.militares, hoje, alertaDias);
 
     const categoria = searchParams.get("categoria");
     if (categoria) recs = recs.filter((m) => m.categoria === categoria);

@@ -439,7 +439,7 @@ export default function Login() {
             initial={{ opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-            className="mb-3 text-xs font-semibold uppercase tracking-[0.22em] text-blue-400"
+            className="mb-3 border-[#494e55] text-xs font-semibold uppercase tracking-[0.22em] text-blue-400"
           >
             Diretoria de Gestão de Pessoas · DGP
           </motion.p>
@@ -521,93 +521,164 @@ export default function Login() {
               className="relative z-10 w-full max-w-md"
             >
               <div ref={cardTiltRef} className="relative will-change-transform">
+                {/* Halo luminoso suave atrás do vidro para evidenciar a translucidez e o desfoque */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-6 -z-10 overflow-visible"
+                >
+                  <div className="absolute -top-6 -right-4 h-44 w-44 rounded-full bg-blue-500/25 blur-3xl" />
+                  <div className="absolute -bottom-8 -left-6 h-44 w-44 rounded-full bg-rose-600/20 blur-3xl" />
+                </div>
+
                 <div
                   ref={cardSurfaceRef}
-                  className="relative overflow-hidden space-y-6 rounded-2xl border border-white/[0.15] bg-gradient-to-br from-[#0E182D]/78 via-[#0A1324]/74 to-[#190911]/78 p-7 sm:p-9 shadow-[0_32px_84px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl ring-1 ring-white/10"
+                  className="relative overflow-hidden rounded-2xl border border-white/[0.22] bg-[radial-gradient(125%_110%_at_12%_0%,rgba(255,255,255,0.14)_0%,rgba(148,163,184,0.05)_38%,transparent_68%),linear-gradient(155deg,rgba(255,255,255,0.09)_0%,rgba(15,23,42,0.32)_52%,rgba(9,14,28,0.42)_100%)] p-7 sm:p-9 shadow-[0_28px_72px_-18px_rgba(0,0,0,0.78),inset_0_1px_0_0_rgba(255,255,255,0.34),inset_0_-1px_0_0_rgba(255,255,255,0.08),inset_1px_0_0_0_rgba(255,255,255,0.12)] backdrop-blur-2xl backdrop-saturate-150 ring-1 ring-white/[0.08]"
                   data-testid="login-form"
                 >
+                  {/* Reflexo diagonal sutil simulando superfície de vidro */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-[linear-gradient(125deg,rgba(255,255,255,0.10)_0%,rgba(255,255,255,0.02)_28%,transparent_54%,rgba(255,255,255,0.03)_100%)]"
+                  />
+
                   {/* Reflexo de luz sutil seguindo o cursor */}
                   <div
                     aria-hidden="true"
                     className={cn(
-                      "pointer-events-none absolute inset-0 transition-opacity duration-500",
+                      "pointer-events-none absolute inset-0 bg-[radial-gradient(360px_circle_at_var(--mx,-999px)_var(--my,-999px),rgba(147,197,253,0.16),transparent_65%)] transition-opacity duration-500",
                       cardHovered ? "opacity-100" : "opacity-0"
                     )}
-                    style={{
-                      background:
-                        "radial-gradient(360px circle at var(--mx, -999px) var(--my, -999px), rgba(59, 130, 246, 0.14), transparent 65%)",
-                    }}
                   />
 
-                  {/* Linha de reflexo na borda superior */}
+                  {/* Linha de reflexo especular na borda superior */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent"
+                    className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent"
                   />
 
+                  <div className="relative z-10 space-y-6">
                   {/* Card Header */}
                   <div className="relative z-10">
                     <h2 className="font-heading text-2xl font-extrabold tracking-tight text-white">
                       {mode === "login" ? "Acessar Sistema" : "Criar Nova Conta"}
                     </h2>
-                    <p className="mt-1.5 text-sm text-slate-400">
-                      {mode === "login"
-                        ? "Conecte-se com sua conta Google ou credenciais."
-                        : "Cadastre-se para acessar o sistema corporativo."}
-                    </p>
                   </div>
 
                   {/* Seletor de Abas */}
-                  <div className="relative z-10 grid grid-cols-2 gap-1 rounded-xl border border-white/10 bg-[#040812]/65 p-1">
+                  <div
+                    role="tablist"
+                    aria-label="Modo de acesso"
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowRight" || e.key === "End") {
+                        e.preventDefault();
+                        setMode("signup");
+                        setErro("");
+                      } else if (e.key === "ArrowLeft" || e.key === "Home") {
+                        e.preventDefault();
+                        setMode("login");
+                        setErro("");
+                      }
+                    }}
+                    className="relative z-10 grid grid-cols-2 gap-1 rounded-xl border border-white/[0.12] bg-[#040812]/50 p-1 backdrop-blur-md shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]"
+                  >
                     <button
+                      id="tab-login"
                       type="button"
+                      role="tab"
+                      aria-selected={mode === "login"}
+                      aria-controls="panel-login"
                       onClick={() => {
                         setMode("login");
                         setErro("");
                       }}
                       className={cn(
-                        "rounded-lg py-2 text-xs font-semibold transition-all duration-200 cursor-pointer",
+                        "relative z-10 flex h-9 items-center justify-center rounded-lg text-xs font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60 active:scale-[0.98]",
                         mode === "login"
-                          ? "bg-blue-600 text-white shadow-md shadow-blue-600/25"
+                          ? "text-white"
                           : "text-slate-400 hover:text-slate-200"
                       )}
                       data-testid="tab-login"
                     >
-                      Entrar
+                      {mode === "login" && (
+                        <motion.span
+                          layoutId="login-mode-pill"
+                          aria-hidden="true"
+                          transition={
+                            reduceMotion
+                              ? { duration: 0 }
+                              : { type: "spring", stiffness: 420, damping: 32, mass: 0.8 }
+                          }
+                          className="absolute inset-0 rounded-lg border border-blue-300/30 bg-gradient-to-b from-blue-500/90 to-blue-600/90 shadow-[0_6px_20px_-6px_rgba(37,99,235,0.65),inset_0_1px_0_rgba(255,255,255,0.32)]"
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        <LogIn className="size-3.5 shrink-0" />
+                        <span>Entrar</span>
+                      </span>
                     </button>
                     <button
+                      id="tab-signup"
                       type="button"
+                      role="tab"
+                      aria-selected={mode === "signup"}
+                      aria-controls="panel-signup"
                       onClick={() => {
                         setMode("signup");
                         setErro("");
                       }}
                       className={cn(
-                        "rounded-lg py-2 text-xs font-semibold transition-all duration-200 cursor-pointer",
+                        "relative z-10 flex h-9 items-center justify-center rounded-lg text-xs font-semibold transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400/60 active:scale-[0.98]",
                         mode === "signup"
-                          ? "bg-blue-600 text-white shadow-md shadow-blue-600/25"
+                          ? "text-white"
                           : "text-slate-400 hover:text-slate-200"
                       )}
                       data-testid="tab-signup"
                     >
-                      Criar Conta
+                      {mode === "signup" && (
+                        <motion.span
+                          layoutId="login-mode-pill"
+                          aria-hidden="true"
+                          transition={
+                            reduceMotion
+                              ? { duration: 0 }
+                              : { type: "spring", stiffness: 420, damping: 32, mass: 0.8 }
+                          }
+                          className="absolute inset-0 rounded-lg border border-blue-300/30 bg-gradient-to-b from-blue-500/90 to-blue-600/90 shadow-[0_6px_20px_-6px_rgba(37,99,235,0.65),inset_0_1px_0_rgba(255,255,255,0.32)]"
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        <UserPlus className="size-3.5 shrink-0" />
+                        <span>Criar Conta</span>
+                      </span>
                     </button>
                   </div>
 
                   {/* Formulários */}
-                  {mode === "login" ? (
-                    <div className="relative z-10 space-y-5">
-                      {/* Botão Entrar com Google acima do formulário */}
+                  <AnimatePresence mode="wait" initial={false}>
+                    {mode === "login" ? (
+                      <motion.div
+                        key="login-panel"
+                        id="panel-login"
+                        role="tabpanel"
+                        aria-labelledby="tab-login"
+                        initial={reduceMotion ? false : { opacity: 0, x: -10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={reduceMotion ? undefined : { opacity: 0, x: -10 }}
+                        transition={{ duration: reduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        className="relative z-10 space-y-5"
+                      >
+                      {/* Botão Entrar com Google minimalista */}
                       <button
                         type="button"
                         onClick={handleGoogleLogin}
                         disabled={isPending}
-                        className="flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-white/15 bg-white/[0.06] px-4 text-sm font-semibold text-white transition-all hover:bg-white/[0.11] hover:border-white/25 active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+                        className="flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-transparent px-3.5 text-xs font-medium text-slate-300 transition-colors hover:border-white/20 hover:bg-white/[0.04] hover:text-white active:scale-[0.99] disabled:opacity-50 cursor-pointer"
                         data-testid="google-login-button"
                       >
                         {googleLoading || googleMut.isPending ? (
-                          <Loader2 className="size-4 animate-spin text-slate-300" />
+                          <Loader2 className="size-3.5 animate-spin text-slate-400" />
                         ) : (
-                          <GoogleIcon className="size-4 shrink-0" />
+                          <GoogleIcon className="size-3.5 shrink-0 opacity-90" />
                         )}
                         <span>
                           {googleLoading || googleMut.isPending
@@ -702,9 +773,20 @@ export default function Login() {
                           <span>{loginMut.isPending ? "Entrando..." : "Entrar"}</span>
                         </ShinyButton>
                       </form>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleSignupSubmit} className="relative z-10 space-y-3.5">
+                      </motion.div>
+                    ) : (
+                      <motion.form
+                        key="signup-panel"
+                        id="panel-signup"
+                        role="tabpanel"
+                        aria-labelledby="tab-signup"
+                        onSubmit={handleSignupSubmit}
+                        initial={reduceMotion ? false : { opacity: 0, x: 10 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={reduceMotion ? undefined : { opacity: 0, x: 10 }}
+                        transition={{ duration: reduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
+                        className="relative z-10 space-y-3.5"
+                      >
                       <div className="space-y-1">
                         <Label htmlFor="signup-nome" className="text-xs font-medium text-slate-300">
                           Nome completo
@@ -819,8 +901,10 @@ export default function Login() {
                             : "Criar minha conta"}
                         </span>
                       </ShinyButton>
-                    </form>
-                  )}
+                      </motion.form>
+                    )}
+                  </AnimatePresence>
+                  </div>
                 </div>
               </div>
             </motion.div>

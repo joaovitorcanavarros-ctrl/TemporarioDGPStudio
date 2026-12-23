@@ -134,7 +134,7 @@ export default function Temporarios() {
             data-testid="temporarios-sync-button"
           >
             <RotateCw className="mr-1.5 size-3.5 text-blue-400" />
-            Sincronizar Firestore
+            Sincronizar com banco de dados
           </Button>
           {podeEditar(me.data) && (
             <Link to="/temporarios/novo" className={cn(buttonVariants(), "h-10 sm:h-9 justify-center bg-blue-600 hover:bg-blue-700")} data-testid="new-militar-button">

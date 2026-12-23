@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -17,7 +17,8 @@ import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { errMsg, qs } from "@/lib/format";
 import { PERFIL_LABEL, isAdmin, useCatalogos, useMe } from "@/lib/hooks";
 import type { Config, Militar, MilitarPage, UserOut } from "@/lib/types";
-import Auditoria from "@/pages/Auditoria";
+
+const Auditoria = lazy(() => import("@/pages/Auditoria"));
 
 type Row = Record<string, unknown> & { id: string };
 interface FieldDef {
@@ -101,7 +102,11 @@ function CrudTab({ title, rows, fields, endpoint, invalidateKey, canEdit, canDel
     onError: (e) => toast.error(errMsg(e, "Erro ao excluir")),
   });
 
-  const visible = rows.filter((r) => !filtro || JSON.stringify(r).toLowerCase().includes(filtro.toLowerCase()));
+  const visible = useMemo(() => {
+    const q = filtro.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q));
+  }, [rows, filtro]);
   return (
     <section className="glass-panel rounded-xl border" data-testid={`${testId}-tab`}>
       <div className="flex flex-col gap-2.5 border-b border-white/[0.08] p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:p-4">
@@ -644,7 +649,17 @@ export default function Configuracoes() {
         )}
         {admin && (
           <TabsContent value="auditoria" className="mt-4" data-testid="auditoria-tab">
-            <Auditoria />
+            {currentTab === "auditoria" && (
+              <Suspense
+                fallback={
+                  <div className="glass-panel flex items-center justify-center rounded-xl border p-10">
+                    <Loader2 className="size-6 animate-spin text-blue-400" />
+                  </div>
+                }
+              >
+                <Auditoria />
+              </Suspense>
+            )}
           </TabsContent>
         )}
         {admin && (

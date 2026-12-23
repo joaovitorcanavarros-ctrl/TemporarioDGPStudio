@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { memo, useState, type CSSProperties } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
   Activity,
@@ -44,11 +44,7 @@ interface MenuItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  brand?: string;
   end?: boolean;
-  badge?: string | number;
-  badgeTone?: "neutral" | "red";
-  dotColor?: string;
 }
 
 const DEFAULT_CATEGORIES: GlassyCategory[] = [
@@ -68,9 +64,24 @@ const TREE_DOT_COLORS: Record<string, string> = {
   OUTROS: "#94A3B8",
 };
 
-const NEUTRAL_SPOTLIGHT_BRAND = "#94A3B8";
+const MAIN_ITEMS: MenuItem[] = [
+  { id: "visao-geral", to: "/", label: "Visão Geral", icon: LayoutGrid, end: true },
+  { id: "temporarios-geral", to: "/temporarios", label: "Temporários Geral", icon: Activity, end: true },
+  { id: "desligamentos", to: "/desligamentos", label: "Desligamentos", icon: Calendar },
+];
 
-export default function GlassySidebar({
+const WORKSPACE_TOP_ITEMS: MenuItem[] = [
+  { id: "importacao", to: "/importacao", label: "Importação de Dados", icon: FileSpreadsheet },
+];
+
+const WORKSPACE_BOTTOM_ITEMS: MenuItem[] = [
+  { id: "relatorios", to: "/relatorios", label: "Relatórios", icon: ClipboardList },
+  { id: "configuracoes", to: "/configuracoes", label: "Configurações", icon: Settings },
+];
+
+const NAV_BRAND_STYLE = { "--nav-brand": "#E2E8F0" } as CSSProperties;
+
+const GlassySidebar = memo(function GlassySidebar({
   isExpanded: controlledExpanded,
   onToggleExpand,
   user,
@@ -100,59 +111,6 @@ export default function GlassySidebar({
     onToggleExpand?.(next);
   };
 
-  const mainItems: MenuItem[] = [
-    {
-      id: "visao-geral",
-      to: "/",
-      label: "Visão Geral",
-      icon: LayoutGrid,
-      brand: NEUTRAL_SPOTLIGHT_BRAND,
-      end: true,
-    },
-    {
-      id: "temporarios-geral",
-      to: "/temporarios",
-      label: "Temporários Geral",
-      icon: Activity,
-      brand: NEUTRAL_SPOTLIGHT_BRAND,
-      end: true,
-    },
-    {
-      id: "desligamentos",
-      to: "/desligamentos",
-      label: "Desligamentos",
-      icon: Calendar,
-      brand: NEUTRAL_SPOTLIGHT_BRAND,
-    },
-  ];
-
-  const workspaceTopItems: MenuItem[] = [
-    {
-      id: "importacao",
-      to: "/importacao",
-      label: "Importação de Dados",
-      icon: FileSpreadsheet,
-      brand: NEUTRAL_SPOTLIGHT_BRAND,
-    },
-  ];
-
-  const workspaceBottomItems: MenuItem[] = [
-    {
-      id: "relatorios",
-      to: "/relatorios",
-      label: "Relatórios",
-      icon: ClipboardList,
-      brand: NEUTRAL_SPOTLIGHT_BRAND,
-    },
-    {
-      id: "configuracoes",
-      to: "/configuracoes",
-      label: "Configurações",
-      icon: Settings,
-      brand: NEUTRAL_SPOTLIGHT_BRAND,
-    },
-  ];
-
   const isQuadroActive = location.pathname.startsWith("/quadro/");
 
   const displayName = user?.nome || "Usuário CBMMT";
@@ -163,8 +121,6 @@ export default function GlassySidebar({
     .slice(0, 2)
     .map((p) => p[0]?.toUpperCase())
     .join("");
-
-  const navBrandStyle = { "--nav-brand": "#E2E8F0" } as CSSProperties;
 
   const renderMenuLink = (item: MenuItem) => {
     const Icon = item.icon;
@@ -186,7 +142,7 @@ export default function GlassySidebar({
           end={item.end}
           onClick={onNavigate}
           data-testid={`nav-${item.id}`}
-          style={navBrandStyle}
+          style={NAV_BRAND_STYLE}
           className={({ isActive }) =>
             cn(
               "nav-spotlight-item group relative flex items-center rounded-2xl transition-colors duration-200 ease-out",
@@ -215,21 +171,6 @@ export default function GlassySidebar({
                     <ArrowRight size={17} strokeWidth={1.9} />
                   </span>
                 </div>
-
-                {!isExpanded && item.badge && item.badgeTone === "red" && (
-                  <span className="absolute -right-1.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-[0_0_8px_rgba(239,68,68,0.8)] ring-2 ring-[#0D1522]">
-                    {item.badge}
-                  </span>
-                )}
-                {!isExpanded && item.dotColor && (
-                  <span
-                    className="absolute -right-1 -top-1 size-2 rounded-full ring-2 ring-[#0D1522]"
-                    style={{
-                      backgroundColor: item.dotColor,
-                      boxShadow: `0 0 8px ${item.dotColor}`,
-                    }}
-                  />
-                )}
               </div>
 
               {/* Rótulo com transição suave e atraso leve na expansão */}
@@ -249,29 +190,6 @@ export default function GlassySidebar({
                 >
                   {item.label}
                 </span>
-
-                {item.badge !== undefined && (
-                  <span
-                    className={cn(
-                      "ml-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 num text-[11px] font-semibold leading-none",
-                      item.badgeTone === "red"
-                        ? "bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.55)]"
-                        : "bg-white/[0.08] text-slate-200 ring-1 ring-white/[0.14]"
-                    )}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-
-                {item.dotColor && (
-                  <span
-                    className="ml-2 size-2 shrink-0 rounded-full"
-                    style={{
-                      backgroundColor: item.dotColor,
-                      boxShadow: `0 0 8px ${item.dotColor}`,
-                    }}
-                  />
-                )}
               </div>
             </>
           )}
@@ -284,18 +202,6 @@ export default function GlassySidebar({
             className="pointer-events-none absolute left-[calc(100%+14px)] top-1/2 z-50 flex -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-xl border border-white/[0.12] bg-[#0B1324]/90 px-3 py-1.5 text-xs font-medium text-slate-100 shadow-[0_16px_36px_-8px_rgba(0,0,0,0.85)] backdrop-blur-xl animate-in fade-in zoom-in-95 duration-150"
           >
             <span>{item.label}</span>
-            {item.badge !== undefined && (
-              <span
-                className={cn(
-                  "rounded-full px-1.5 py-0.2 num text-[10px] font-bold",
-                  item.badgeTone === "red"
-                    ? "bg-red-500 text-white"
-                    : "bg-white/[0.08] text-slate-200 ring-1 ring-white/[0.14]"
-                )}
-              >
-                {item.badge}
-              </span>
-            )}
           </div>
         )}
       </div>
@@ -423,7 +329,7 @@ export default function GlassySidebar({
       >
         {/* GRUPO PRINCIPAL */}
         <div className="space-y-1">
-          {mainItems.map(renderMenuLink)}
+          {MAIN_ITEMS.map(renderMenuLink)}
         </div>
 
         {/* Divisor quando colapsado */}
@@ -443,7 +349,7 @@ export default function GlassySidebar({
           </div>
 
           {/* Item superior do Workspace (Importação de Dados) */}
-          {workspaceTopItems.map(renderMenuLink)}
+          {WORKSPACE_TOP_ITEMS.map(renderMenuLink)}
 
           {/* Menu Retrátil tipo Árvore (Tree-View): Quadros de Efetivo */}
           <div className="space-y-1">
@@ -467,7 +373,7 @@ export default function GlassySidebar({
                     setProjectsOpen((p) => !p);
                   }
                 }}
-                style={navBrandStyle}
+                style={NAV_BRAND_STYLE}
                 className={cn(
                   "nav-spotlight-item group relative flex items-center rounded-2xl transition-colors duration-200 ease-out cursor-pointer",
                   isExpanded
@@ -547,7 +453,7 @@ export default function GlassySidebar({
                       to={`/quadro/${cat.codigo}`}
                       onClick={onNavigate}
                       data-testid={`nav-quadro-${cat.codigo.toLowerCase()}`}
-                      style={navBrandStyle}
+                      style={NAV_BRAND_STYLE}
                       className={({ isActive }) =>
                         cn(
                           "nav-spotlight-item group/leaf relative flex items-center justify-between rounded-xl px-2.5 py-1.5 font-sans text-[12.5px] transition-colors duration-200",
@@ -582,7 +488,7 @@ export default function GlassySidebar({
           </div>
 
           {/* Itens inferiores do Workspace (Relatórios, Configurações) */}
-          {workspaceBottomItems.map(renderMenuLink)}
+          {WORKSPACE_BOTTOM_ITEMS.map(renderMenuLink)}
         </div>
       </nav>
 
@@ -659,4 +565,6 @@ export default function GlassySidebar({
       </div>
     </aside>
   );
-}
+});
+
+export default GlassySidebar;

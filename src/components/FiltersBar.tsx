@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarRange, ChevronDown, FilterX, SlidersHorizontal, X } from "lucide-react";
 import FieldSelect from "@/components/FieldSelect";
@@ -31,7 +31,7 @@ const TIPO_DATA_LABELS: Record<TipoDataFiltro, string> = {
   desligamento: "Data de desligamento",
 };
 
-export default function FiltersBar({ hideStatus, hideCargo, contextParams, onReset }: Props) {
+const FiltersBar = memo(function FiltersBar({ hideStatus, hideCargo, contextParams, onReset }: Props) {
   const { filters, setFilter, reset } = useFilters();
   const [mobileOpen, setMobileOpen] = useState(false);
   const cat = useCatalogos();
@@ -44,15 +44,29 @@ export default function FiltersBar({ hideStatus, hideCargo, contextParams, onRes
     onReset?.();
   };
 
-  const activeCount = [
-    !hideCargo && filters.cargo_id,
-    filters.lotacao_id,
-    filters.edital_id,
-    !hideStatus && filters.status,
-    filters.data_inicio,
-    filters.data_fim,
-    filters.ano,
-  ].filter(Boolean).length;
+  const activeCount = useMemo(
+    () =>
+      [
+        !hideCargo && filters.cargo_id,
+        filters.lotacao_id,
+        filters.edital_id,
+        !hideStatus && filters.status,
+        filters.data_inicio,
+        filters.data_fim,
+        filters.ano,
+      ].filter(Boolean).length,
+    [
+      hideCargo,
+      hideStatus,
+      filters.cargo_id,
+      filters.lotacao_id,
+      filters.edital_id,
+      filters.status,
+      filters.data_inicio,
+      filters.data_fim,
+      filters.ano,
+    ]
+  );
 
   const facetParams = useMemo(() => {
     const effectiveStatus = contextParams?.status ?? (hideStatus ? undefined : filters.status || undefined);
@@ -81,7 +95,7 @@ export default function FiltersBar({ hideStatus, hideCargo, contextParams, onRes
   const facetQuery = useQuery({
     queryKey: ["militares", "filters-bar-facets", facetParams],
     queryFn: () => apiGet<MilitarPage>(`/militares${qs(facetParams)}`),
-    staleTime: 60_000,
+    staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
@@ -372,4 +386,6 @@ export default function FiltersBar({ hideStatus, hideCargo, contextParams, onRes
       </div>
     </div>
   );
-}
+});
+
+export default FiltersBar;

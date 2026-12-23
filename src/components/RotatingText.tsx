@@ -216,16 +216,19 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>((props, ref)
 
   const order = useMemo(() => {
     const total = elements.reduce((sum, word) => sum + word.characters.length, 0);
-    const shuffled = Array.from({ length: total }, (_, i) => i).sort(() => Math.random() - 0.5);
+    const shuffled =
+      staggerFrom === "random"
+        ? Array.from({ length: total }, (_, i) => i).sort(() => Math.random() - 0.5)
+        : [];
     return { total, shuffled };
-  }, [elements]);
+  }, [elements, staggerFrom]);
 
   const getStaggerDelay = (index: number): number => {
     const { total, shuffled } = order;
     if (staggerFrom === "first") return index * staggerDuration;
     if (staggerFrom === "last") return (total - 1 - index) * staggerDuration;
     if (staggerFrom === "center") return Math.abs(Math.floor(total / 2) - index) * staggerDuration;
-    if (staggerFrom === "random") return shuffled[index] * staggerDuration;
+    if (staggerFrom === "random") return (shuffled[index] ?? 0) * staggerDuration;
     return Math.abs((staggerFrom as number) - index) * staggerDuration;
   };
 
@@ -265,8 +268,31 @@ const RotatingText = forwardRef<RotatingTextRef, RotatingTextProps>((props, ref)
 
   useEffect(() => {
     if (!auto || paused) return;
-    const timeoutId = setTimeout(next, rotationInterval);
-    return () => clearTimeout(timeoutId);
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+    const schedule = () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      if (document.hidden) return;
+      timeoutId = setTimeout(next, rotationInterval);
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+          timeoutId = null;
+        }
+      } else {
+        schedule();
+      }
+    };
+
+    schedule();
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      if (timeoutId) clearTimeout(timeoutId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
   }, [next, rotationInterval, auto, paused, activeIndex]);
 
   useIsomorphicLayoutEffect(() => {

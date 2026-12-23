@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -89,42 +89,54 @@ export default function Auditoria() {
   const itens = audit.data?.items ?? [];
 
   // Filter items
-  const visiveis = itens.filter((a) => {
-    if (filtroEntidade !== "TODOS" && normEntidade(a.entidade) !== normEntidade(filtroEntidade)) {
-      return false;
-    }
-    if (filtroOperacao !== "TODAS") {
-      if (filtroOperacao === "VENCIMENTO" && !["ALTERACAO_VENCIMENTO", "RENOVACAO_VENCIMENTO"].includes(a.operacao)) return false;
-      if (filtroOperacao === "EDICAO" && !a.operacao.includes("EDICAO")) return false;
-      if (filtroOperacao === "CADASTRO" && !["NOVO_CADASTRO", "INCLUSAO", "IMPORTACAO_CSV", "CRIACAO_USUARIO"].includes(a.operacao)) return false;
-      if (filtroOperacao === "DESLIG_REAT" && !["DESLIGAMENTO", "REATIVACAO"].includes(a.operacao)) return false;
-      if (filtroOperacao === "EXCLUSAO" && !a.operacao.startsWith("EXCLUSAO_")) return false;
-    }
-    if (busca.trim()) {
-      const q = busca.toLowerCase();
-      const antesObj = a.detalhes?.antes ?? a.antes;
-      const depoisObj = a.detalhes?.depois ?? a.depois;
-      const matchMatricula = a.matricula?.toLowerCase().includes(q) || a.entidade_id?.toLowerCase().includes(q);
-      const matchUsuario = a.usuario_nome?.toLowerCase().includes(q) || a.usuario_email?.toLowerCase().includes(q);
-      const matchEntidade = a.entidade?.toLowerCase().includes(q);
-      const matchOperacao = a.operacao?.toLowerCase().includes(q);
-      const matchAntes = antesObj && JSON.stringify(antesObj).toLowerCase().includes(q);
-      const matchDepois = depoisObj && JSON.stringify(depoisObj).toLowerCase().includes(q);
-      return Boolean(matchMatricula || matchUsuario || matchEntidade || matchOperacao || matchAntes || matchDepois);
-    }
-    return true;
-  });
+  const visiveis = useMemo(() => {
+    const q = busca.trim().toLowerCase();
+    const targetEnt = filtroEntidade !== "TODOS" ? normEntidade(filtroEntidade) : "";
+    return itens.filter((a) => {
+      if (targetEnt && normEntidade(a.entidade) !== targetEnt) {
+        return false;
+      }
+      if (filtroOperacao !== "TODAS") {
+        if (filtroOperacao === "VENCIMENTO" && !["ALTERACAO_VENCIMENTO", "RENOVACAO_VENCIMENTO"].includes(a.operacao)) return false;
+        if (filtroOperacao === "EDICAO" && !a.operacao.includes("EDICAO")) return false;
+        if (filtroOperacao === "CADASTRO" && !["NOVO_CADASTRO", "INCLUSAO", "IMPORTACAO_CSV", "CRIACAO_USUARIO"].includes(a.operacao)) return false;
+        if (filtroOperacao === "DESLIG_REAT" && !["DESLIGAMENTO", "REATIVACAO"].includes(a.operacao)) return false;
+        if (filtroOperacao === "EXCLUSAO" && !a.operacao.startsWith("EXCLUSAO_")) return false;
+      }
+      if (q) {
+        const antesObj = a.detalhes?.antes ?? a.antes;
+        const depoisObj = a.detalhes?.depois ?? a.depois;
+        const matchMatricula = a.matricula?.toLowerCase().includes(q) || a.entidade_id?.toLowerCase().includes(q);
+        const matchUsuario = a.usuario_nome?.toLowerCase().includes(q) || a.usuario_email?.toLowerCase().includes(q);
+        const matchEntidade = a.entidade?.toLowerCase().includes(q);
+        const matchOperacao = a.operacao?.toLowerCase().includes(q);
+        const matchAntes = antesObj && JSON.stringify(antesObj).toLowerCase().includes(q);
+        const matchDepois = depoisObj && JSON.stringify(depoisObj).toLowerCase().includes(q);
+        return Boolean(matchMatricula || matchUsuario || matchEntidade || matchOperacao || matchAntes || matchDepois);
+      }
+      return true;
+    });
+  }, [itens, filtroEntidade, filtroOperacao, busca]);
 
-  const totalVencimento = itens.filter((a) => ["ALTERACAO_VENCIMENTO", "RENOVACAO_VENCIMENTO"].includes(a.operacao)).length;
-  const totalEdicoes = itens.filter(
-    (a) =>
-      a.operacao.includes("EDICAO") ||
-      a.operacao === "NOVO_CADASTRO" ||
-      a.operacao === "CRIACAO_USUARIO" ||
-      a.operacao.startsWith("INSERCAO_") ||
-      a.operacao.startsWith("EXCLUSAO_")
-  ).length;
-  const totalDesligReat = itens.filter((a) => a.operacao === "DESLIGAMENTO" || a.operacao === "REATIVACAO").length;
+  const { totalVencimento, totalEdicoes, totalDesligReat } = useMemo(() => {
+    let venc = 0;
+    let ed = 0;
+    let dr = 0;
+    for (const a of itens) {
+      if (a.operacao === "ALTERACAO_VENCIMENTO" || a.operacao === "RENOVACAO_VENCIMENTO") venc++;
+      if (
+        a.operacao.includes("EDICAO") ||
+        a.operacao === "NOVO_CADASTRO" ||
+        a.operacao === "CRIACAO_USUARIO" ||
+        a.operacao.startsWith("INSERCAO_") ||
+        a.operacao.startsWith("EXCLUSAO_")
+      ) {
+        ed++;
+      }
+      if (a.operacao === "DESLIGAMENTO" || a.operacao === "REATIVACAO") dr++;
+    }
+    return { totalVencimento: venc, totalEdicoes: ed, totalDesligReat: dr };
+  }, [itens]);
 
   const handleExportCSV = () => {
     if (!admin) return;

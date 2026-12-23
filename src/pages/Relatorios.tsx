@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, BadgeCheck, Download, FileDown, FileText, Loader2, Search, Shield, X } from "lucide-react";
 import { toast } from "sonner";
@@ -10,7 +10,6 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { apiGet } from "@/lib/api";
 import { downloadText, exportFile, fmtDate, qs, sanitizeSpreadsheetValue, toCsv } from "@/lib/format";
-import { gerarPdfRelatorio } from "@/lib/pdfRelatorio";
 import type { MilitarPage, Relatorio } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -69,30 +68,34 @@ export default function Relatorios() {
 
   const supportsStatusFilter = tipo !== "desligamentos" && tipo !== "historico";
   const cleanMatricula = matricula.trim();
-  const params: Record<string, string | undefined> = {};
-  if (tipo === "historico") {
-    params.matricula = cleanMatricula;
-  } else if (tipo === "renovacoes") {
-    if (mesAno) {
-      params.mes_ano = mesAno;
-      params.ano = mesAno.slice(0, 4);
+  const params = useMemo<Record<string, string | undefined>>(() => {
+    const next: Record<string, string | undefined> = {};
+    if (tipo === "historico") {
+      next.matricula = cleanMatricula;
+    } else if (tipo === "renovacoes") {
+      if (mesAno) {
+        next.mes_ano = mesAno;
+        next.ano = mesAno.slice(0, 4);
+      } else {
+        if (dataInicio) next.data_inicio = dataInicio;
+        if (dataFim) next.data_fim = dataFim;
+      }
+      next.status = statusFiltro;
     } else {
-      if (dataInicio) params.data_inicio = dataInicio;
-      if (dataFim) params.data_fim = dataFim;
+      if (dataInicio) next.data_inicio = dataInicio;
+      if (dataFim) next.data_fim = dataFim;
+      if (supportsStatusFilter) next.status = statusFiltro;
     }
-    params.status = statusFiltro;
-  } else {
-    if (dataInicio) params.data_inicio = dataInicio;
-    if (dataFim) params.data_fim = dataFim;
-    if (supportsStatusFilter) params.status = statusFiltro;
-  }
+    return next;
+  }, [tipo, cleanMatricula, mesAno, dataInicio, dataFim, statusFiltro, supportsStatusFilter]);
+
   const enabled = tipo !== "historico" || cleanMatricula.length >= 2;
   const q = useQuery({
     queryKey: ["relatorio", tipo, params],
     queryFn: () => apiGet<Relatorio>(`/relatorios/${tipo}${qs(params)}`),
     enabled,
     retry: false,
-    staleTime: 0,
+    staleTime: 2 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
   const r = q.isError ? undefined : q.data;
@@ -111,6 +114,7 @@ export default function Relatorios() {
     try {
       setGerandoPdf(true);
       toast.info("Gerando PDF oficial do CBMMT...", { duration: 2500 });
+      const { gerarPdfRelatorio } = await import("@/lib/pdfRelatorio");
       await gerarPdfRelatorio(r, r.filtros);
       toast.success("PDF do relatório exportado com sucesso!");
     } catch (err) {

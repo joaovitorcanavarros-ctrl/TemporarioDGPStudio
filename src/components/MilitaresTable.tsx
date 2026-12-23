@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, ChevronLeft, ChevronRight, Download, FileDown, History, Loader2, Pencil, RotateCcw, SquarePen } from "lucide-react";
@@ -11,7 +11,7 @@ import { NumberTicker } from "@/components/ui/number-ticker";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiGet } from "@/lib/api";
 import { exportFile, fmtDate, fmtDateTime, fmtNum, qs, sanitizeSpreadsheetValue, toCsv } from "@/lib/format";
-import { isAdmin, podeEditar, useMe } from "@/lib/hooks";
+import { isAdmin, podeEditar, useMe, useMediaQuery } from "@/lib/hooks";
 import { getInfoContrato, type Militar, type MilitarPage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -144,9 +144,11 @@ function detectDateFilterMode(params: Params, variant: "geral" | "desligados") {
   };
 }
 
-export default function MilitaresTable({ params, variant = "geral", compact, testId = "militares-table", resetKey }: Props) {
+const MilitaresTable = memo(function MilitaresTable({ params, variant = "geral", compact, testId = "militares-table", resetKey }: Props) {
   const me = useMe();
-  const dateCtx = detectDateFilterMode(params, variant);
+  const isMobile = useMediaQuery("(max-width: 767px)");
+  const paramsKey = useMemo(() => JSON.stringify(params), [params]);
+  const dateCtx = useMemo(() => detectDateFilterMode(params, variant), [paramsKey, variant]);
   const sortContextKey = `${variant}:${dateCtx.mode}:${dateCtx.direction}`;
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -157,7 +159,6 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
   const [reativar, setReativar] = useState<Militar | null>(null);
   const [rapido, setRapido] = useState<Militar | null>(null);
   const [exportando, setExportando] = useState<"csv" | "xlsx" | "pdf" | null>(null);
-  const paramsKey = JSON.stringify(params);
   const [lastKey, setLastKey] = useState(paramsKey);
   const [lastResetKey, setLastResetKey] = useState(resetKey);
 
@@ -173,12 +174,15 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
   }
 
   const q = useQuery({
-    queryKey: ["militares", params, page, pageSize, sort, direction],
+    queryKey: ["militares", paramsKey, page, pageSize, sort, direction],
     queryFn: () => apiGet<MilitarPage>(`/militares${qs({ ...params, page, page_size: pageSize, sort, direction })}`),
     placeholderData: keepPreviousData,
     staleTime: 15 * 60 * 1000,
   });
-  const cols = variant === "desligados" ? [...COLS_BASE.slice(0, 5), ...COLS_DESLIG, COL_STATUS] : [...COLS_BASE, COL_STATUS];
+  const cols = useMemo(
+    () => (variant === "desligados" ? [...COLS_BASE.slice(0, 5), ...COLS_DESLIG, COL_STATUS] : [...COLS_BASE, COL_STATUS]),
+    [variant]
+  );
   const items = q.isError ? [] : q.data?.items ?? [];
   const total = q.isError ? 0 : q.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -445,7 +449,8 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
       </div>
 
       {/* Visualização em Cartões no Mobile (< md) */}
-      <div className="divide-y divide-white/[0.07] md:hidden" data-testid={`${testId}-mobile-list`}>
+      {isMobile ? (
+      <div className="divide-y divide-white/[0.07]" data-testid={`${testId}-mobile-list`}>
         {items.map((m) => {
           const info = getInfoContrato(m);
           const shortCr = formatCRBMShort(m.comando_regional_nome);
@@ -585,11 +590,11 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
           <div className="px-4 py-10 text-center text-sm text-slate-500">Carregando...</div>
         )}
       </div>
-
-      {/* Tabela completa em Desktop/Tablet (md+) com barra de rolagem horizontal sempre visível */}
+      ) : (
+      /* Tabela completa em Desktop/Tablet (md+) com barra de rolagem horizontal sempre visível */
       <div
         className={cn(
-          "report-table-scroll hidden overflow-y-auto md:block",
+          "report-table-scroll overflow-y-auto",
           compact
             ? "max-h-[clamp(300px,calc(100vh-260px),560px)]"
             : "max-h-[clamp(320px,calc(100vh-300px),600px)]"
@@ -716,6 +721,7 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
           </TableBody>
         </table>
       </div>
+      )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] px-3.5 py-3 text-xs sm:px-4 sm:text-sm text-slate-400">
         <div className="flex items-center gap-2">
@@ -735,4 +741,6 @@ export default function MilitaresTable({ params, variant = "geral", compact, tes
       <QuickEditDialog militar={rapido} onClose={() => setRapido(null)} />
     </div>
   );
-}
+});
+
+export default MilitaresTable;
